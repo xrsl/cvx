@@ -27,17 +27,19 @@ var (
 	addRepoFlag            string
 	addSchemaFlag          string
 	addBodyFlag            string
+	addFromJSONFlag        string
 	addDryRunFlag          bool
 	addCallAPIDirectlyFlag bool
 )
 
 var addCmd = &cobra.Command{
-	Use:   "add <url>",
+	Use:   "add [url]",
 	Short: "Add a job application",
 	Long: `Fetch job posting, extract details with AI, and create a GitHub issue.
 
 Fields are extracted based on schema (GitHub issue template YAML).
 Use --body to read job posting from a file instead of fetching URL.
+Use --from-json to create issues from exported job CLI JSON.
 
 Two modes (like cvx build):
   1. CLI agent (default): Uses claude/gemini CLI tools
@@ -49,8 +51,9 @@ Examples:
   cvx add https://company.com/job -m flash-2-5    # Gemini API
   cvx add https://company.com/job -a gemini       # Gemini CLI agent
   cvx add https://company.com/job --body          # Read from .cvx/body.md
-  cvx add https://company.com/job --dry-run       # Extract only`,
-	Args: cobra.ExactArgs(1),
+  cvx add https://company.com/job --dry-run       # Extract only
+  cvx add --from-json job.json                    # Create issues from job export`,
+	Args: cobra.MaximumNArgs(1),
 	RunE: runAdd,
 }
 
@@ -60,6 +63,7 @@ func init() {
 	addCmd.Flags().StringVarP(&addRepoFlag, "repo", "r", "", "GitHub repo (overrides config)")
 	addCmd.Flags().StringVarP(&addSchemaFlag, "schema", "s", "", "Schema file (overrides config)")
 	addCmd.Flags().StringVarP(&addBodyFlag, "body", "b", "", "Read job posting from file (default: .cvx/body.md)")
+	addCmd.Flags().StringVarP(&addFromJSONFlag, "from-json", "f", "", "Create issues from job CLI JSON export")
 	addCmd.Flags().BoolVar(&addDryRunFlag, "dry-run", false, "Extract only, don't create issue")
 	rootCmd.AddCommand(addCmd)
 }
@@ -72,7 +76,6 @@ func log(format string, args ...any) {
 
 func runAdd(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
-	url := args[0]
 
 	// Load config
 	cfg, _, err := config.LoadWithCache()
@@ -91,6 +94,17 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
+	// Handle --from-json mode (batch import from job CLI export)
+	if addFromJSONFlag != "" {
+		return runAddFromJSON(repo, sch)
+	}
+
+	// URL mode requires exactly 1 argument
+	if len(args) == 0 {
+		return fmt.Errorf("URL argument required (or use --from-json)")
+	}
+	url := args[0]
 
 	// Resolve body file path if flag was used
 	bodyPath := resolveAddBodyPath(cmd)
@@ -135,6 +149,82 @@ func runAdd(cmd *cobra.Command, args []string) error {
 
 	// Create GitHub issue
 	return createDynamicIssue(repo, sch, title, data)
+}
+
+// JobExport represents a job from the job CLI export JSON
+type JobExport struct {
+	ID            int    `json:"id"`
+	Title         string `json:"title"`
+	Company       string `json:"company"`
+	Location      string `json:"location"`
+	Department    string `json:"department"`
+	HiringManager string `json:"hiring_manager"`
+	JobPostingURL string `json:"job_posting_url"`
+	FullAd        string `json:"full_ad"`
+	Deadline      string `json:"deadline"`
+}
+
+// runAddFromJSON creates GitHub issues from a job CLI export JSON file
+func runAddFromJSON(repo string, sch *schema.Schema) error {
+	// Read JSON file
+	content, err := os.ReadFile(addFromJSONFlag)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", addFromJSONFlag, err)
+	}
+
+	// Parse JSON array
+	var jobs []JobExport
+	if err := json.Unmarshal(content, &jobs); err != nil {
+		return fmt.Errorf("failed to parse JSON: %w", err)
+	}
+
+	if len(jobs) == 0 {
+		return fmt.Errorf("no jobs found in %s", addFromJSONFlag)
+	}
+
+	log("Found %d job(s) in %s", len(jobs), addFromJSONFlag)
+
+	// Process each job
+	var created, failed int
+	for i, job := range jobs {
+		log("\n[%d/%d] Processing: %s @ %s", i+1, len(jobs), job.Title, job.Company)
+
+		// Convert JobExport to map[string]any for schema compatibility
+		// Field names now match between job CLI export and cvx schema
+		data := map[string]any{
+			"job_posting_url": job.JobPostingURL,
+			"title":           job.Title,
+			"company":         job.Company,
+			"location":        job.Location,
+			"department":      job.Department,
+			"hiring_manager":  job.HiringManager,
+			"full_ad":         job.FullAd,
+			"deadline":        job.Deadline,
+		}
+
+		title := sch.GetTitle(data)
+		printDynamicResult(title, data)
+
+		if addDryRunFlag {
+			log("  Dry run - skipped")
+			continue
+		}
+
+		if err := createDynamicIssue(repo, sch, title, data); err != nil {
+			fmt.Printf("  Error: %v\n", err)
+			failed++
+			continue
+		}
+		created++
+	}
+
+	if addDryRunFlag {
+		log("\nDry run - no issues created (%d jobs)", len(jobs))
+	} else {
+		log("\nDone: %d created, %d failed", created, failed)
+	}
+
+	return nil
 }
 
 func resolveAddRepo(cfg *config.Config) (string, error) {

@@ -7,6 +7,7 @@ default:
 tree:
     tree -a -L 4 -I ".venv|__pycache__|.git"
 
+alias t := test
 # Run all tests (Go + Python)
 test: test-go test-python
     @echo "✅ All tests passed!"
