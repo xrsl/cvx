@@ -98,29 +98,44 @@ func runView(cmd *cobra.Command, args []string) error {
 	// Determine document type and path
 	var gitPath, tmpPath, docType string
 
+	exists := func(path string) bool {
+		cmd := exec.Command("git", "show", fmt.Sprintf("%s:%s", foundTag, path))
+		return cmd.Run() == nil
+	}
+
 	if viewLetterFlag {
 		docType = "letter"
-		gitPath = fmt.Sprintf("%s:build/letter.pdf", foundTag)
-		tmpPath = fmt.Sprintf("/tmp/%s-letter.pdf", issueNum)
+		if exists("out/letter.pdf") {
+			gitPath = fmt.Sprintf("%s:out/letter.pdf", foundTag)
+		} else {
+			gitPath = fmt.Sprintf("%s:build/letter.pdf", foundTag)
+		}
 	} else if viewCVFlag {
 		docType = "cv"
-		gitPath = fmt.Sprintf("%s:build/cv.pdf", foundTag)
-		tmpPath = fmt.Sprintf("/tmp/%s-cv.pdf", issueNum)
+		if exists("out/cv.pdf") {
+			gitPath = fmt.Sprintf("%s:out/cv.pdf", foundTag)
+		} else {
+			gitPath = fmt.Sprintf("%s:build/cv.pdf", foundTag)
+		}
 	} else {
 		// Try combined first, fallback to cv
-		gitPath = fmt.Sprintf("%s:build/combined.pdf", foundTag)
-		tmpPath = fmt.Sprintf("/tmp/%s-combined.pdf", issueNum)
-		docType = "combined"
-
-		// Check if combined exists
-		checkCmd := exec.Command("git", "show", gitPath)
-		if _, err := checkCmd.Output(); err != nil {
-			// Fallback to cv
+		// Priority: out/combined -> build/combined -> out/cv -> build/cv
+		if exists("out/combined.pdf") {
+			gitPath = fmt.Sprintf("%s:out/combined.pdf", foundTag)
+			docType = "combined"
+		} else if exists("build/combined.pdf") {
+			gitPath = fmt.Sprintf("%s:build/combined.pdf", foundTag)
+			docType = "combined"
+		} else if exists("out/cv.pdf") {
+			gitPath = fmt.Sprintf("%s:out/cv.pdf", foundTag)
+			docType = "cv"
+		} else {
 			gitPath = fmt.Sprintf("%s:build/cv.pdf", foundTag)
-			tmpPath = fmt.Sprintf("/tmp/%s-cv.pdf", issueNum)
 			docType = "cv"
 		}
 	}
+
+	tmpPath = fmt.Sprintf("/tmp/%s-%s.pdf", issueNum, docType)
 
 	// Extract PDF from git
 	extractCmd := exec.Command("git", "show", gitPath)
@@ -133,8 +148,8 @@ func runView(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error writing PDF: %w", err)
 	}
 
-	// Open with VS Code
-	openCmd := exec.Command("code", tmpPath)
+	// Open with agy
+	openCmd := exec.Command("agy", tmpPath)
 	if err := openCmd.Run(); err != nil {
 		return fmt.Errorf("error opening PDF: %w", err)
 	}
