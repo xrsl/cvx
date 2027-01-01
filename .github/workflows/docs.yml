@@ -23,12 +23,10 @@ jobs:
       - name: Install the latest version of uv
         uses: astral-sh/setup-uv@v7
         with:
-          enable-cache: true
-          cache-dependency-glob: "pyproject.toml"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build docs
-        run: uv run zensical build
+        run: uvx zensical build --strict
 
       - uses: actions/configure-pages@v4
 

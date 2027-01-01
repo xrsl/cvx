@@ -20,9 +20,16 @@ jobs:
         with:
           go-version-file: "go.mod"
 
+      # The notes are this version's CHANGELOG.md section, which `just ship` headed.
+      # Outside the checkout: GoReleaser refuses a dirty tree.
+      - name: Extract release notes
+        run: |
+          awk -v h="## ${GITHUB_REF_NAME}" '$0 == h {on=1; next} /^## /{on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md" || { echo "no '## ${GITHUB_REF_NAME}' section in CHANGELOG.md" >&2; exit 1; }
+
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: latest
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

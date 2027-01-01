@@ -7,6 +7,10 @@ set default-list
 mod go '.just/go.just'
 # the Python agent: test, cover, live
 mod agent '.just/agent.just'
+# the documentation site: serve (bare `just docs`), build
+mod docs '.just/docs.just'
+# releases: ship, bump, dry-bump
+mod release '.just/release.just'
 # every check: hooks, lint, vulnerabilities, tests
 mod ci '.just/ci.just'
 
@@ -15,6 +19,8 @@ alias lint := ci::lint
 alias fix := go::fix
 alias test-go := go::test
 alias test-python := agent::test
+alias serve-docs := docs::serve
+alias ship := release::ship
 alias t := test
 
 # Run all tests (Go + Python), offline
@@ -37,14 +43,6 @@ clean: && (_ok "Cleaned")
     rm -rf coverage.out coverage.html
     rm -rf agent/htmlcov agent/.coverage agent/.pytest_cache
     rm -f agent/test_input.json agent/output.json
-
-# Build the docs into site/
-docs:
-    uv run zensical build
-
-# Serve the docs locally
-serve-docs:
-    uv run zensical serve
 
 # Print the file tree
 tree:

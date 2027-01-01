@@ -41,3 +41,6 @@ build/
 *.blg
 
 TODO.md
+
+# Would freeze the "latest" tools in mise.toml
+mise.lock

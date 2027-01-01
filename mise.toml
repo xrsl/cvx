@@ -1,0 +1,8 @@
+# What `just ci` needs; `mise install` fetches it.
+[tools]
+go = "1.27.5"  # as in go.mod
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"
+golangci-lint = "latest"
+just = "latest"
+prek = "latest"
+uv = "latest"
