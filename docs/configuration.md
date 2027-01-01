@@ -1,170 +1,128 @@
 # Configuration
 
-## Config File
+## `cvx.toml`
 
-The configuration file is `cvx.toml` in your repo root (created by `cvx init`).
+`cvx init` writes `cvx.toml` at your repository root:
 
 ```toml
 [github]
 repo = "owner/repo"
-project = "owner/number"
+project = "owner/1"
 
 [agent]
-default = "claude"          # Default CLI agent for interactive mode
+default = "claude"
 
 [cv]
-source = "src/cv.toml"      # CV data source (toml)
-output = "out/cv.pdf"       # Generated CV output
+source = "src/cv.toml"
+output = "out/cv.pdf"
 schema = "schema/schema.json"
 
 [letter]
-source = "src/letter.toml"  # Letter data source (toml)
-output = "out/letter.pdf"   # Generated letter output
+source = "src/letter.toml"
+output = "out/letter.pdf"
 schema = "schema/schema.json"
 
 [paths]
-reference = "reference/"    # Reference materials for AI
+reference = "reference/"
 
 [schema]
-job_ad = ".github/ISSUE_TEMPLATE/job-ad-schema.yaml"
+job-ad = ".github/ISSUE_TEMPLATE/job-ad-schema.yaml"
 ```
 
-## Settings Reference
+### Keys
 
-### GitHub Section
+| Section    | Key         | Purpose                                                         | Default                                     |
+| ---------- | ----------- | --------------------------------------------------------------- | ------------------------------------------- |
+| `[github]` | `repo`      | Repository (`owner/repo`)                                       | Inferred from git remote                    |
+| `[github]` | `project`   | Linked GitHub Project (`owner/number`)                          | —                                           |
+| `[agent]`  | `default`   | Default AI sub CLI (`claude`, `agy`, `codex`, or `agent:model`) | `claude`                                    |
+| `[cv]`     | `source`    | CV data file (`.toml` or `.yaml`)                               | `src/cv.yaml`                               |
+| `[cv]`     | `output`    | Not read yet: `cvx view` looks in `out/`, then `build/`         | `out/cv.pdf`                                |
+| `[cv]`     | `schema`    | JSON Schema for BYOK validation                                 | `schema/schema.json`                        |
+| `[letter]` | `source`    | Cover letter data file (`.toml` or `.yaml`)                     | `src/letter.yaml`                           |
+| `[letter]` | `output`    | Not read yet, as above                                          | `out/letter.pdf`                            |
+| `[letter]` | `schema`    | Not read yet: `[cv] schema` covers both files                   | `schema/schema.json`                        |
+| `[paths]`  | `reference` | Directory of background notes/guidelines for prompts            | `reference/`                                |
+| `[schema]` | `job-ad`    | GitHub issue template YAML driving `cvx add` extraction         | `.github/ISSUE_TEMPLATE/job-ad-schema.yaml` |
 
-| Key       | Description                    | Default       |
-| --------- | ------------------------------ | ------------- |
-| `repo`    | GitHub repository (owner/repo) | Auto-detected |
-| `project` | GitHub Project (owner/number)  | -             |
+Legacy `agent.default = "gemini"` values are automatically mapped to `agy`.
 
-### Agent Section
+## AI Sub Agents
 
-| Key       | Description       | Default  |
-| --------- | ----------------- | -------- |
-| `default` | Default CLI agent | `claude` |
+Supported CLI agents for `agent.default` and `-a`:
 
-### CV & Letter Sections
+| Value    | CLI                                                      |
+| -------- | -------------------------------------------------------- |
+| `claude` | [Claude Code](https://github.com/anthropics/claude-code) |
+| `agy`    | [Antigravity CLI](https://antigravity.google/docs/cli)   |
+| `codex`  | [Codex CLI](https://github.com/openai/codex)             |
 
-| Key      | Description                | Default              |
-| -------- | -------------------------- | -------------------- |
-| `source` | Data file path (toml)      | `src/cv.toml`        |
-| `output` | Generated PDF path         | `out/cv.pdf`         |
-| `schema` | JSON schema for validation | `schema/schema.json` |
+Append `:model` to pass `--model` through to the CLI (for example, `claude:opus` or `agy:gemini-4-neon-high`).
 
-### Paths Section
+## BYOK Models
 
-| Key         | Description                | Default      |
-| ----------- | -------------------------- | ------------ |
-| `reference` | Reference materials folder | `reference/` |
+When you pass `-m <model>`, `cvx` resolves short family aliases to the latest API model ID, or passes any unrecognized name straight through to `pydantic-ai`:
 
-### Schema Section
-
-| Key      | Description              | Default                                     |
-| -------- | ------------------------ | ------------------------------------------- |
-| `job_ad` | Job ad extraction schema | `.github/ISSUE_TEMPLATE/job-ad-schema.yaml` |
-
-## CLI Agents
-
-Available agents for interactive mode:
-
-| Agent    | Notes                                                     |
-| -------- | --------------------------------------------------------- |
-| `claude` | [Claude CLI](https://github.com/anthropics/claude-code)   |
-| `gemini` | [Gemini CLI](https://github.com/google-gemini/gemini-cli) |
-
-## API Models
-
-Available models for agent mode (`cvx build -m`):
-
-| Short Name     | Provider API Name      | Required Key        |
-| -------------- | ---------------------- | ------------------- |
-| `sonnet-4`     | claude-sonnet-4        | `ANTHROPIC_API_KEY` |
-| `sonnet-4-5`   | claude-sonnet-4-5      | `ANTHROPIC_API_KEY` |
-| `opus-4`       | claude-opus-4          | `ANTHROPIC_API_KEY` |
-| `opus-4-5`     | claude-opus-4-5        | `ANTHROPIC_API_KEY` |
-| `flash-2-5`    | gemini-2.5-flash       | `GEMINI_API_KEY`    |
-| `pro-2-5`      | gemini-2.5-pro         | `GEMINI_API_KEY`    |
-| `flash-3`      | gemini-3-flash-preview | `GEMINI_API_KEY`    |
-| `pro-3`        | gemini-3-pro-preview   | `GEMINI_API_KEY`    |
-| `gpt-oss-120b` | openai/gpt-oss-120b    | `GROQ_API_KEY`      |
-| `qwen3-32b`    | qwen/qwen3-32b         | `GROQ_API_KEY`      |
+| Alias    | Provider  | API Model           | Required Env Var    |
+| -------- | --------- | ------------------- | ------------------- |
+| `sonnet` | Anthropic | `claude-sonnet-5-6` | `ANTHROPIC_API_KEY` |
+| `opus`   | Anthropic | `claude-opus-5-6`   | `ANTHROPIC_API_KEY` |
+| `fable`  | Anthropic | `claude-fable-5-2`  | `ANTHROPIC_API_KEY` |
+| `haiku`  | Anthropic | `claude-haiku-5-5`  | `ANTHROPIC_API_KEY` |
+| `helium` | Google    | `gemini-helium`     | `GEMINI_API_KEY`    |
+| `neon`   | Google    | `gemini-4-neon`     | `GEMINI_API_KEY`    |
+| `carbon` | Google    | `gemini-4-carbon`   | `GEMINI_API_KEY`    |
+| `astra`  | OpenAI    | `gpt-6.3-astra`     | `OPENAI_API_KEY`    |
+| `sol`    | OpenAI    | `gpt-6.2-sol`       | `OPENAI_API_KEY`    |
+| `luna`   | OpenAI    | `gpt-6-luna`        | `OPENAI_API_KEY`    |
 
 ## Environment Variables
 
-### API Keys
+| Variable                   | Purpose                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`        | Anthropic API key for BYOK Claude models                                                            |
+| `GEMINI_API_KEY`           | Google API key for BYOK Gemini models                                                               |
+| `OPENAI_API_KEY`           | OpenAI API key for BYOK GPT models                                                                  |
+| `CVX_FALLBACK_MODEL`       | BYOK model to switch to, with a notice, when the chosen one is down or rate-limited (default: none) |
+| `CVX_NO_COLOR`, `NO_COLOR` | Disable ANSI colors when non-empty                                                                  |
+| `CVX_DEBUG`                | Print the raw agent output in `cvx fit` when non-empty                                              |
 
-| Variable            | Description            |
-| ------------------- | ---------------------- |
-| `ANTHROPIC_API_KEY` | For Claude API models  |
-| `GEMINI_API_KEY`    | For Gemini API models  |
-| `GROQ_API_KEY`      | For Groq-hosted models |
-| `OPENAI_API_KEY`    | For OpenAI models      |
+### `.env` Lookup Order
 
-### Agent
+`cvx` loads environment files before running any command, with higher-priority sources overriding lower ones:
 
-| Variable            | Description                                |
-| ------------------- | ------------------------------------------ |
-| `AI_MODEL`          | Primary model (set by cvx automatically)   |
-| `AI_FALLBACK_MODEL` | Fallback model (default: gemini-2.5-flash) |
-
-### Environment File Loading
-
-cvx loads `.env` files with the following priority:
-
-1. `--env-file` flag (highest)
-2. Current directory `.env`
-3. Git worktree main repo `.env`
-4. Parent directories `.env`
+1. `--env-file` / `-e` flag (highest)
+2. `./.env` in the current directory
+3. Main repository `.env` when running inside a `git worktree`
+4. Nearest `.env` in parent directories
 5. `~/.config/cvx/env` (lowest)
 
-This enables API key management across git worktrees.
+Values from 1–4 also replace variables already set in your shell; `~/.config/cvx/env` only fills in missing ones. `CVX_NO_COLOR` and `NO_COLOR` are read before these files, so set them in the shell.
 
 ## GitHub Project
 
-cvx creates a project with these fields:
+When `cvx init` creates a GitHub Project, it configures these fields:
 
-**Fields:**
+- **Status** (single-select): `To be Applied`, `Applied`, `Interview`, `Offered`, `Accepted`, `Gone`, `Let Go`
+- **Company** (text)
+- **Deadline** (date; defaults to +7 days when omitted from a posting)
+- **AppliedDate** (date; set by `cvx apply`)
 
-- Application Status (single-select)
-- Company (text)
-- Deadline (date)
-- AppliedDate (date)
+Discovered GraphQL IDs are cached in `.cvx/cache.yaml`. In a linked `git worktree`, `cvx` uses the main checkout's `.cvx/`, so all worktrees share it.
 
-**Statuses:**
+## Repository Layout and Workflow Prompts
 
-- To be Applied
-- Applied
-- Interview
-- Offered
-- Accepted
-- Gone
-- Let Go
-
-## Directory Structure
-
-```
-cvx.toml              # User config (editable)
+```text
+cvx.toml                 # User configuration
 .cvx/
-  cache.yaml          # Internal IDs (auto-managed)
-  workflows/          # Workflow prompts (customizable)
-  sessions/           # CLI session files
-  matches/            # Match analysis outputs
+  cache.yaml             # Cached GitHub Project field and status IDs
+  workflows/             # Optional prompt overrides (fit.md, build.md)
+  sessions/              # Saved AI sub CLI session IDs per issue
+  matches/               # Saved cvx fit reports
 ```
 
-## Customizing Workflows
+If `.cvx/workflows/fit.md` or `build.md` exists, `cvx` uses it instead of the embedded default prompt (`build.md` only in AI sub mode). The `cvx add` prompt comes from the `[schema] job-ad` template instead. Prompts are Go `text/template` files with these variables:
 
-AI prompts in `.cvx/workflows/` can be edited:
-
-| File        | Command      | Purpose               |
-| ----------- | ------------ | --------------------- |
-| `add.md`    | `cvx add`    | Job extraction prompt |
-| `advise.md` | `cvx advise` | Match analysis prompt |
-| `build.md`  | `cvx build`  | CV tailoring prompt   |
-
-**Template variables:**
-
-- `{{.CVYAMLPath}}` - Path to CV data file (legacy name, works with TOML)
-- `{{.ReferencePath}}` - Path to reference directory
-
-Reset to defaults: delete `cvx.toml` and run `cvx init`
+- `{{.CVYAMLPath}}` — value of `cv.source` (legacy name; works for both `.toml` and `.yaml`)
+- `{{.LetterPath}}` — value of `letter.source` (available in `build.md`)
+- `{{.ReferencePath}}` — value of `paths.reference`

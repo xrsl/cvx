@@ -1,79 +1,55 @@
 # cvx
 
-**AI-powered CLI for CV tailoring and job application tracking.**
+Track job applications in GitHub Issues and Projects and tailor your CV and cover letter from Git—using your existing **AI subscription** or **BYOK** API keys.
 
-`cvx` uses AI to extract job details from any job posting URL, tracks your applications in GitHub Issues + Projects, and helps you tailor your CV and cover letter — all from your terminal.
+## Lifecycle
 
-## What it does
-
-- **Extracts job details** from URLs using AI (Claude or Gemini)
-- **Creates GitHub Issues** with structured job information
-- **Tracks applications** in a GitHub Project with status, company, and deadlines
-- **Analyzes job-CV match** quality with AI-powered career advice
-- **Tailors CV and cover letter** using:
-  - **Agent Mode**: Structured YAML/TOML output with Pydantic validation
-  - **Interactive CLI Mode**: Direct file editing with session persistence
-
-## Quick Example
-
-```bash
-# Initialize in your repo
-cvx init
-
-# Add a job posting
-cvx add https://company.com/careers/software-engineer
-
-# Analyze match quality
-cvx advise 42
-
-# Build tailored CV/cover letter (agent mode)
-cvx build -m sonnet-4
-
-# Or use interactive CLI mode (default)
-cvx build 42
-
-# Approve and finalize
-cvx approve 42
-
-# View submitted documents
-cvx view 42
+```mermaid
+flowchart LR
+  A["cvx add URL<br/>GitHub Issue + Project"] --> B["cvx fit 42<br/>Fit analysis"]
+  B --> C["cvx build 42 -b<br/>Tailor on branch"]
+  C --> D["cvx apply 42<br/>Commit + git tag + Applied"]
+  D --> E["cvx view 42<br/>Open PDF from tag"]
 ```
 
-## Branching and Tagging Strategy
+Branches isolate in-progress tailoring (`{issue}-{company}-{role}`), and tags archive the exact files you submitted (`{issue}-{company}-{role}-YYYY-MM-DD`).
 
-`cvx` uses git branches for building and git tags for archiving submitted applications:
+## AI Sub vs. BYOK
 
-```bash
-# Build CV/letter (auto-creates branch 42-company-role)
-cvx build 42
+Commands that run inference (`add`, `fit`, `build`) work in either mode:
 
-# Once satisfied, approve to commit, tag, and push
-cvx approve 42
+=== "AI sub"
 
-# This creates git tag in the following format:
-# 42-company-role-2025-12-18
+    Delegates to your installed coding-agent CLI (`claude`, `agy`, or `codex`) under your existing subscription. Edits files directly with tool use and keeps resumable per-issue sessions.
 
-# Later, view what you submitted
-cvx view 42
-```
+    ```bash
+    cvx add https://company.com/job
+    cvx fit 42
+    cvx build 42 -b
+    ```
 
-**Branch format**: `{issue}-{company}-{role}`
+=== "BYOK"
 
-**Tag format**: `{issue}-{company}-{role}-{application-date}`
+    Calls Anthropic, Google, or OpenAI APIs directly with your own API key via an embedded `pydantic-ai` runner (`uvx`). Validates CV/letter output against `schema/schema.json` with automatic retry and an optional fallback model.
 
-This keeps a permanent record of exactly what you sent to each company.
+    ```bash
+    cvx add https://company.com/job -m helium
+    cvx fit 42 -m sonnet
+    cvx build 42 -b -m sonnet
+    ```
 
-## Requirements
+## Install
 
-- `git` and [GitHub CLI](https://cli.github.com/) (`gh`) - installed and authenticated
-- One of: [Claude CLI](https://github.com/anthropics/claude-code), [Gemini CLI](https://github.com/google-gemini/gemini-cli), or API keys
-- [Typst](https://typst.app/) - for PDF rendering
-- [uv](https://docs.astral.sh/uv/) - required for agent mode
+=== ":material-language-go: Go"
 
-## Documentation
+    ```bash
+    go install github.com/xrsl/cvx@latest
+    ```
 
-- [Getting Started](getting-started.md) - Installation and first steps
-- [Commands](commands.md) - Detailed command reference
-- [Configuration](configuration.md) - Config file and customization
-- [Architecture](architecture.md) - How cvx works internally
-- [Schema Reference](schema.md) - YAML/TOML structure for agent mode
+=== ":lucide-package: mise"
+
+    ```bash
+    mise use -g github:xrsl/cvx
+    ```
+
+Follow [Getting Started](getting-started.md) to configure your repository and run your first application.

@@ -2,15 +2,20 @@
 
 ## Dev Environment
 
-1. Install Go 1.27.5 or newer, [`just`](https://just.systems/) 1.60 or newer, [`uv`](https://docs.astral.sh/uv/), `golangci-lint` 2.16 or newer and `govulncheck`.
+1. Run `mise install` to get the tools, or install them yourself: Go 1.27.5 or newer, [`just`](https://just.systems/) 1.60 or newer, [`uv`](https://docs.astral.sh/uv/), [`prek`](https://prek.j178.dev/), `golangci-lint` 2.16 or newer and `govulncheck`.
 2. Run `just build` to build and install the cli.
-3. Install [`prek`](https://prek.j178.dev/) via `uv tool install prek`. Then, run `just ci` to run every check: hooks, lint, vulnerability scan and tests.
+3. Run `just ci` to run every check: hooks, lint, vulnerability scan and tests.
+4. After changing help text, run `just docs reference`; `just docs` previews the site.
 
 ## Pull Requests
 
 - Keep changes focused and atomic
 - Ensure all tests pass
 - Follow existing code style
+
+## Releasing
+
+From a clean, up-to-date `main`, run `just ship patch|minor|major`. It heads the `[Unreleased]` section of `CHANGELOG.md` with the new version, commits, tags and pushes; GitHub Actions then publishes the release with that section as its notes. `just release dry-bump` shows what would change.
 
 ## Understanding Claude Code Usage
 
@@ -33,8 +38,10 @@ To list your most recent Claude Code session IDs and limit the output to the fir
 ls -t ~/.claude/projects/**/*.jsonl | head -n 5 | xargs -n 1 basename -s .jsonl
 ```
 
-# To test the lint job in lint.yml locally
+# To run the checks of ci.yml locally
 
 ```
-just lint
+just ci::gh
 ```
+
+It is `just ci` plus the race detector, coverage and the docs build.

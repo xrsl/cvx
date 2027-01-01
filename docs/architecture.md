@@ -1,297 +1,54 @@
 # Architecture
 
-## Overview
+`cvx` splits responsibilities cleanly across two layers:
 
-`cvx` is a Go CLI that orchestrates AI-powered CV tailoring and job application workflows. It uses a **polyglot architecture**:
+- **Go CLI (`cmd/`, `pkg/`):** argument parsing (Cobra), configuration (Viper), Git/GitHub operations (`gh`), HTML scraping (`goquery`), session tracking, and subprocess lifecycle.
+- **Embedded Python runner (`agent/`):** BYOK API calls across Anthropic, Google, and OpenAI via [`pydantic-ai`](https://ai.pydantic.dev/) with Pydantic validation, retry and an optional fallback.
 
-- **Go**: CLI, orchestration, caching, GitHub integration
-- **Python**: AI agent with multi-provider support and schema validation
-- **Typst**: Document rendering
+```mermaid
+flowchart TD
+  CLI["cvx (Go CLI)"]
+  GH["pkg/gh + pkg/project<br/>gh CLI (REST + GraphQL)"]
+  SUB["AI sub path (pkg/ai)<br/>claude / agy / codex CLI"]
+  BYOK["BYOK path (cmd/agent.go)<br/>uvx --from ~/.cache/cvx/agent-{hash} cvx-agent"]
+  API["Anthropic / Google / OpenAI APIs"]
 
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         User Interface                          │
-│                    cvx CLI (Go + Cobra)                        │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-         ┌────────────────────┼────────────────────┐
-         ▼                    ▼                    ▼
-┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐
-│  Interactive    │  │  Agent Mode     │  │   GitHub API    │
-│  CLI Mode       │  │                 │  │   Integration   │
-│                 │  │                 │  │                 │
-│  claude/gemini  │  │  pydantic-ai    │  │  Issues, Projects│
-│  Direct editing │  │  Structured out │  │  GraphQL/REST   │
-└─────────────────┘  └─────────────────┘  └─────────────────┘
-         │                    │                    │
-         ▼                    ▼                    ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      AI Provider Layer                          │
-│   Claude │ Gemini │ OpenAI │ Groq │ Claude CLI │ Gemini CLI    │
-└─────────────────────────────────────────────────────────────────┘
+  CLI --> GH
+  CLI --> SUB
+  CLI --> BYOK
+  BYOK -- "JSON stdin/stdout" --> API
 ```
 
-## Build Modes
+## AI Sub Execution Path
 
-### Interactive CLI Mode (Default)
+Used by default (or with `-a <agent[:model]>`):
 
-Invoked when running `cvx build` without `-m` flag.
+1. For `fit` and `build`, `cvx` renders the workflow prompt template (`pkg/workflow`) with `cv.source`, `letter.source`, and `paths.reference`. For `add`, it builds the prompt from the job-ad schema (`pkg/schema`).
+2. For `add` and `fit`, `pkg/ai` invokes the selected CLI (`claude`, `agy`, or `codex`) non-interactively and parses JSON output (`result`/`response` and `session_id`/`conversation_id`).
+3. For `build`, `cvx` hands terminal stdin/stdout/stderr directly to the CLI agent so it can edit files with tool use.
+4. Session IDs are stored in `.cvx/sessions/<issue>.sid` (`fit`) and `.cvx/sessions/<issue>-build.sid` (`build`) so subsequent invocations resume them. Agents cannot resume each other's sessions, so `agy` and `codex` have their own files (`<issue>.codex.sid`). One-off URL `fit` sessions are cleaned up after completion.
 
-```
-┌────────────┐
-│ User       │
-│ cvx build  │
-└─────┬──────┘
-      │
-      ▼
-┌───────────────────────────┐
-│ Go CLI (cvx)              │
-│ - Check for existing      │
-│   session (.cvx/sessions) │
-│ - Fetch job from GH issue │
-│ - Build prompt from       │
-│   .cvx/workflows/build.md │
-└─────┬─────────────────────┘
-      │
-      ▼
-┌───────────────────────────┐
-│ claude / gemini CLI       │
-│ - Tool use (Read/Edit)    │
-│ - Session persistence     │
-│ - Interactive mode        │
-└─────┬─────────────────────┘
-      │
-      ▼
-┌───────────────────────────┐
-│ CV and letter TOML files  │
-│ (modified directly)       │
-└───────────────────────────┘
-```
+## BYOK Execution Path
 
-**Key Features:**
+Triggered whenever `-m <model>` is set:
 
-- **Session Persistence**: Resume sessions per issue
-- **Direct Tool Use**: AI directly edits files
-- **Interactive Mode**: Full CLI access
-- **Auto-detection**: Detects claude or gemini CLI
+1. `embed.go` embeds the `agent/` directory into the Go binary (`//go:embed agent`).
+2. On first run, `cvx` extracts it to `~/.cache/cvx/agent-<hash>/`, one directory per agent version.
+3. `cvx` resolves short model aliases (`pkg/ai.GetModel`) into `CVX_MODEL` and invokes `uvx --from ~/.cache/cvx/agent-<hash> cvx-agent` with the current environment (including loaded `.env` keys).
+4. Communication happens over JSON on stdin/stdout using an `action` discriminator:
+   - `extract` (`cvx add`): returns a dynamic field map matching the job-ad schema prompt.
+   - `fit` (`cvx fit`): returns `{"analysis": "..."}`.
+   - `build` (`cvx build`): validates output against the generated Pydantic `Model` and returns `{"cv": {...}, "letter": {...}}`.
+5. `agent/cvx_agent/agents.py` routes models by name prefix/family (`OpenAIResponsesModel`, `GoogleModel`, `AnthropicModel`) and makes up to 2 attempts. A wrong model name or a missing key fails at once. It switches to another model only if `CVX_FALLBACK_MODEL` is set, and `cvx` then says so.
+6. On `build`, Go strips `nil` values, marshals back to TOML or YAML based on the source extension, prepends the editor schema directive, and runs `tombi format` for TOML files when available.
 
-### Agent Mode
+## Schema Codegen
 
-Invoked when running `cvx build -m <model>`.
+Before running a BYOK `build`, `cvx` hashes `schema/schema.json` (SHA-256) against `~/.cache/cvx/agent-<hash>/.schema_hash`:
 
-```
-┌────────────┐
-│ User       │
-│ cvx build  │
-│ -m model   │
-└─────┬──────┘
-      │
-      ▼
-┌────────────────────────────┐
-│ Go CLI (cvx)               │
-│ - Fetch job from GH issue  │
-│ - Read cv.toml/letter.toml │
-│ - Set AI_MODEL env var     │
-└─────┬──────────────────────┘
-      │
-      ▼
-┌────────────────────────────┐
-│ uvx --from <agent> cvx-agent│
-│ (isolated Python env)      │
-│ - pydantic-ai              │
-│ - Multi-provider support   │
-│ - Structured output        │
-└─────┬──────────────────────┘
-      │ JSON stdin/stdout
-      ▼
-┌───────────────────────────┐
-│ AI Provider               │
-│ (Claude/Gemini/OpenAI/    │
-│  Groq)                    │
-└─────┬─────────────────────┘
-      │
-      ▼
-┌───────────────────────────┐
-│ Pydantic Validation       │
-│ - Model conformance       │
-│ - Automatic retry         │
-│ - Provider fallback       │
-└─────┬─────────────────────┘
-      │
-      ▼
-┌───────────────────────────┐
-│ Go CLI (cvx)              │
-│ - Write cv.toml           │
-│ - Write letter.toml       │
-│ - Auto-format with tombi  │
-└───────────────────────────┘
-```
+- If unchanged, existing `cvx_agent/models.py` is reused.
+- If changed, `cvx` strips leading `#` prefixes from `$defs` keys and `$ref` targets (avoiding recursion bugs in codegen) and runs `uv run datamodel-codegen` inside the cached agent directory to regenerate `pydantic_v2.BaseModel` classes.
 
-**Key Features:**
+## GitHub Integration and Caching
 
-- **Structured Output**: YAML/TOML conforming to JSON Schema
-- **Multi-Provider**: Claude, Gemini, OpenAI, Groq via pydantic-ai
-- **Automatic Fallback**: Retry with fallback model on failure
-- **Isolation**: Agent runs via `uvx` in isolated environment
-
-## Agent Design
-
-The agent is an **embedded subprocess** designed for:
-
-### Multi-Provider AI Support
-
-```python
-def get_agent(model_name: str) -> Agent:
-    if "gemini" in model_name or "flash" in model_name:
-        model = GoogleModel(model_name)
-    elif "claude" in model_name or "sonnet" in model_name:
-        model = AnthropicModel(model_name)
-    elif "openai/" in model_name or "qwen/" in model_name:
-        model = GroqModel(model_name)
-    else:
-        model = OpenAIChatModel(model_name)
-
-    return Agent(model=model, ...)
-```
-
-### Structured Output with Pydantic
-
-```python
-from pydantic_ai import Agent
-from cvx_agent.models import Model
-
-result = agent.run_sync(
-    user_prompt=prompt,
-    output_type=Model  # Pydantic model from schema.json
-)
-```
-
-### Automatic Retry & Fallback
-
-```python
-PRIMARY_MODEL = os.getenv("AI_MODEL", "claude-haiku-4-5")
-FALLBACK_MODEL = os.getenv("AI_FALLBACK_MODEL", "gemini-2.5-flash")
-
-for model_name in [PRIMARY_MODEL, FALLBACK_MODEL]:
-    for attempt in range(max_retries):
-        try:
-            result = agent.run_sync(...)
-            return result.output.model_dump()
-        except Exception:
-            continue
-```
-
-## Subprocess Communication
-
-The Go CLI and agent communicate via JSON over stdin/stdout:
-
-```go
-// Go: Send input
-input := map[string]interface{}{
-    "job_posting": issueBody,
-    "cv":          cvData,
-    "letter":      letterData,
-}
-json.NewEncoder(stdin).Encode(input)
-
-// Go: Receive output
-var output struct {
-    CV     map[string]interface{} `json:"cv"`
-    Letter map[string]interface{} `json:"letter"`
-}
-json.NewDecoder(stdout).Decode(&output)
-```
-
-## Environment Variable Loading
-
-`cvx` implements priority-based environment loading:
-
-```
-Priority (highest to lowest):
-1. --env-file flag (explicit)
-2. Current directory .env
-3. Git worktree main repo .env
-4. Parent directories .env
-5. ~/.config/cvx/env (user-level)
-```
-
-This enables secure API key management across worktrees and CI/CD.
-
-## File Structure
-
-```
-.
-├── cvx.toml                # User configuration (editable)
-├── .cvx/
-│   ├── cache.yaml          # GitHub project ID cache (auto-managed)
-│   ├── workflows/          # AI prompts (customizable)
-│   │   ├── add.md          # Job extraction prompt
-│   │   ├── advise.md       # Match analysis prompt
-│   │   └── build.md        # CV tailoring prompt
-│   ├── sessions/           # CLI session files
-│   └── matches/            # Match analysis outputs
-├── schema/
-│   └── schema.json         # CV/letter JSON schema
-├── src/
-│   ├── cv.toml             # Structured CV data
-│   ├── letter.toml         # Structured letter data
-│   ├── cv.typ              # Typst CV template
-│   └── letter.typ          # Typst letter template
-└── out/
-    └── combined.pdf        # Generated PDF
-```
-
-## Agent Embedding
-
-The agent is **embedded** in the Go binary:
-
-```go
-//go:embed agent/*
-var agentFS embed.FS
-```
-
-At runtime, it's extracted to `~/.cache/cvx/agent/`:
-
-```go
-func extractAgentToCache() (string, error) {
-    cacheDir := filepath.Join(os.UserCacheDir(), "cvx", "agent")
-    // Extract if not present or version changed
-    fs.WalkDir(agentFS, "agent", func(path string, d fs.DirEntry) {
-        // Copy files to cache
-    })
-    return cacheDir, nil
-}
-```
-
-## Model Generation
-
-Pydantic models are auto-generated from `schema/schema.json`:
-
-```bash
-datamodel-codegen --input schema/schema.json --output agent/cvx_agent/models.py
-```
-
-The Go CLI regenerates models when schema changes:
-
-```go
-func regenerateModels(agentDir, schemaPath string) {
-    schemaHash := sha256(schemaContent)
-    if schemaHash != cachedHash {
-        exec.Command("uv", "run", "datamodel-codegen", ...)
-    }
-}
-```
-
-## Key Technical Decisions
-
-1. **Go + Python Polyglot**: Go for CLI performance and GitHub integration, Python for AI ecosystem compatibility (pydantic-ai, LangChain-compatible)
-
-2. **Subprocess over FFI**: JSON stdin/stdout for clean process isolation and error handling
-
-3. **uv/uvx for Python**: Fast, reliable Python environment management without system dependencies
-
-4. **Embedded Agent**: Single binary distribution with embedded agent
-
-5. **Schema-Driven**: Single JSON Schema drives Pydantic validation, YAML/TOML output, and IDE completion
+`pkg/gh` and `pkg/project` shell out to the authenticated `gh` CLI rather than managing OAuth tokens directly. During `cvx init`, `cvx` queries GitHub's GraphQL API to discover Project V2 node IDs, field IDs (`Status`/`Application Status`, `Company`, `Deadline`, `AppliedDate`), and single-select option IDs, caching them in `.cvx/cache.yaml` so `add` and `apply` avoid repeated schema lookups.

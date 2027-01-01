@@ -1,371 +1,134 @@
-# Schema Reference
+# Schema
 
-When using agent mode (`cvx build -m <model>`), CV and letter data are stored in TOML files that conform to `schema/schema.json`.
+`cvx` reads and writes CV and cover letter data in **TOML** or **YAML** (detected from the file extension configured in `cvx.toml`). In BYOK mode (`cvx build -m <model>`), output is validated against `schema/schema.json` via Pydantic before writing to disk.
 
-## Overview
+When `cvx build -m` writes a file, it prepends an editor schema directive so editors provide autocompletion and inline validation:
 
-**Files:**
+- TOML: `#:schema ../schema/schema.json`
+- YAML: `# yaml-language-server: $schema=../schema/schema.json`
 
-- `src/cv.toml` - Structured CV data
-- `src/letter.toml` - Structured cover letter data
-- `schema/schema.json` - JSON Schema definition
+The layout below is the one built into `cvx`. Your own `schema/schema.json` replaces it when present, and may differ.
 
-**Validation:**
+See [Schema Codegen](architecture.md#schema-codegen) for how `cvx` keeps Pydantic models in sync with `schema/schema.json`.
 
-The agent uses [pydantic-ai](https://ai.pydantic.dev/) for structured output. Models are auto-generated from the JSON Schema using `datamodel-codegen`.
+## CV Structure
 
-## CV Schema
-
-### Top-Level Fields
+Everything sits directly under `[cv]`. Unknown keys there are rejected.
 
 ```toml
+#:schema ../schema/schema.json
+
 [cv]
-name = "John Doe"
-email = "john@example.com"
-phone = "+1-234-567-8900"
+name = "Jane Doe"
+headline = "Staff Systems Engineer"
 location = "San Francisco, CA"
-headline = "Senior Data Scientist"
-website = "https://johndoe.com"
+email = "jane@example.com"
+phone = "+1-555-0100"
+website = "https://janedoe.dev"
+keywords = ["Go", "Distributed Systems", "PostgreSQL"]
+values = ["Ownership", "Clarity"]
+hobbies = ["Climbing"]
+references = "Available on request"
 
-expertise_tags = [
-    "Machine Learning",
-    "Python",
-    "TensorFlow"
-]
+[cv.summary]
+text = "Systems engineer focused on storage and query engines."
 
-[[cv.social_networks]]
-network = "LinkedIn"
-username = "johndoe"
-
-[[cv.social_networks]]
+[[cv.profiles]]
 network = "GitHub"
 username = "jdoe"
 ```
 
-### Sections
+`motivation` has the same form as `summary`; `address` is a string.
 
-The `sections` field contains all CV content:
+### Entries
 
-#### Experience
+**`experience`**, **`education`**, **`courses`** and **`awards`** share one entry type, in which every field is optional:
 
 ```toml
-[[cv.sections.experience]]
-company = "Tech Corp"
-position = "Senior Data Scientist"
-location = "San Francisco, CA"
-start_date = "2020-01"
+[[cv.experience]]
+company = "Acme Corp"
+position = "Staff Engineer"
+location = "Remote"
+start_date = "2022-03"
 end_date = "present"
-summary = "Led ML initiatives across the organization"
+summary = "Core storage and query runtime."
 highlights = [
-    "Improved model accuracy by 25%",
-    "Built scalable ML pipeline handling 1M+ requests/day",
-    "Mentored team of 5 junior data scientists"
+  "Cut p99 query latency by 40% across 120 shards",
+  "Led migration from monolith to Go services",
 ]
-```
 
-**Fields:**
-
-- `company` (string) - Company name
-- `position` (string) - Job title
-- `location` (string) - Office location
-- `start_date` (string/int) - Start date (YYYY-MM or YYYY)
-- `end_date` (string/int/"present") - End date or "present"
-- `date` (string/int) - Alternative single date field
-- `summary` (string) - Brief role description
-- `highlights` (array) - Key achievements and responsibilities
-
-#### Education
-
-```toml
-[[cv.sections.education]]
-institution = "University of California"
-degree = "Ph.D."
+[[cv.education]]
+institution = "State University"
+degree = "M.S."
 area = "Computer Science"
-location = "Berkeley, CA"
-start_date = 2015
-end_date = 2019
-summary = "Focus on machine learning and neural networks"
-highlights = [
-    "Published 5 papers in top-tier conferences",
-    "GPA: 3.9/4.0"
-]
+start_date = 2016
+end_date = 2018
 ```
 
-**Fields:**
+Fields: `name`, `title`, `company`, `position`, `institution`, `area`, `degree`, `location`, `start_date`, `end_date`, `date` (alternative single date), `summary`, `highlights`. Extra fields are allowed.
 
-- `institution` (string) - University/school name
-- `degree` (string) - Degree type (B.S., M.S., Ph.D., etc.)
-- `area` (string) - Field of study
-- `location` (string) - Campus location
-- `start_date` (string/int) - Start year
-- `end_date` (string/int) - End year
-- `summary` (string) - Description
-- `highlights` (array) - Achievements
-
-#### Skills
+**`skills`** — `group` and `items` required; `items` is a string or a list:
 
 ```toml
-[[cv.sections.skills]]
-label = "Programming"
-details = "Python, R, SQL, Java, Go"
-
-[[cv.sections.skills]]
-label = "ML/AI"
-details = "TensorFlow, PyTorch, Scikit-learn, XGBoost"
-
-[[cv.sections.skills]]
-label = "Cloud"
-details = "AWS (SageMaker, Lambda, S3), GCP, Azure"
+[[cv.skills]]
+group = "Languages"
+items = ["Go", "Python", "Rust", "SQL"]
 ```
 
-**Fields:**
-
-- `label` (string, required) - Skill category
-- `details` (string, required) - Comma-separated or descriptive text
-
-#### Publications
+**`publications`** — `title` required:
 
 ```toml
-[[cv.sections.publications]]
-title = "Deep Learning for Time Series Forecasting"
-authors = ["John Doe", "Jane Smith"]
-journal = "Journal of Machine Learning Research"
+[[cv.publications]]
+title = "Consistent Hashing at Scale"
+authors = ["Jane Doe", "Alex Kim"]
+journal = "Systems Review"
 date = 2023
-doi = "10.1234/jmlr.2023.1234"
-url = "https://jmlr.org/papers/v24/doe23.html"
-summary = "Novel architecture for multivariate time series"
+doi = "10.1234/sr.2023.001"
+url = "https://example.org/paper"
+summary = "Low-overhead rebalancing under node churn."
 ```
 
-**Fields:**
-
-- `title` (string, required) - Paper title
-- `authors` (array) - List of authors
-- `journal` (string) - Publication venue
-- `date` (string/int) - Publication year
-- `doi` (string) - DOI identifier
-- `url` (string) - Paper URL
-- `summary` (string) - Brief description
-
-#### Other Sections
+## Letter Structure
 
 ```toml
-[cv.sections]
-summary = "Experienced data scientist with 8+ years..."
-motivation = "Passionate about using ML to solve real-world problems..."
+#:schema ../schema/schema.json
 
-[[cv.sections.honors_and_awards]]
-company = "Tech Corp"
-position = "Employee of the Year"
-date = 2023
-summary = "Recognized for outstanding contributions"
-
-[[cv.sections.courses]]
-company = "Coursera"
-position = "Deep Learning Specialization"
-date = 2020
-summary = "5-course specialization by Andrew Ng"
-
-[[cv.sections.hobbies]]
-bullet = "Marathon running"
-
-[[cv.sections.hobbies]]
-bullet = "Open source contributions"
-
-[[cv.sections.values]]
-bullet = "Continuous learning and growth"
-
-[[cv.sections.values]]
-bullet = "Collaboration and mentorship"
-
-cv.sections.references = ["Available upon request"]
-```
-
-## Letter Schema
-
-### Structure
-
-```toml
 [letter.sender]
-name = "John Doe"
-email = "john@example.com"
-phone = "+1-234-567-8900"
-address = "123 Main St, San Francisco, CA 94102"
-linkedin = "johndoe"
+name = "Jane Doe"
+email = "jane@example.com"
+phone = "+1-555-0100"
+address = "123 Main St, San Francisco, CA"
+linkedin = "jdoe"
 github = "jdoe"
 
 [letter.recipient]
-name = "Jane Smith"
-title = "Hiring Manager"
-company = "Tech Corp"
-address = "456 Tech Blvd, San Francisco, CA 94103"
-
-[letter.metadata]
-date = "2025-01-15"  # or "auto" for automatic date
-position_applied = "Senior Data Scientist"
-
-[letter.content]
-salutation = "Dear Ms. Smith"
-opening = "I am writing to express my strong interest..."
-closing = "Thank you for considering my application..."
-
-[[letter.content.body]]
-paragraph = "With over 8 years of experience..."
-
-[[letter.content.body]]
-paragraph = "What excites me most about this opportunity..."
-
-[[letter.content.body]]
-paragraph = "I am particularly impressed by your team's work..."
-```
-
-### Required Fields
-
-**Sender:**
-
-- `name` (required)
-- `email` (required)
-- `phone`, `address`, `linkedin`, `github` (optional)
-
-**Recipient:**
-
-- `name` (required)
-- `company` (required)
-- `address` (required)
-- `title` (optional)
-
-**Metadata:**
-
-- `date` (required) - Specific date (YYYY-MM-DD) or "auto"
-- `position_applied` (optional)
-
-**Content:**
-
-- `salutation` (required) - Opening greeting
-- `opening` (required) - First paragraph
-- `body` (optional) - Array of body paragraphs
-- `closing` (required) - Final paragraph
-
-## Data Types
-
-### Date
-
-Flexible date format:
-
-```toml
-date = "2023-01"      # String: YYYY-MM
-date = 2023           # Integer: year only
-# date omitted = no date
-```
-
-### ExactDate
-
-Date with "present" support:
-
-```toml
-end_date = "2023-12"  # String: YYYY-MM
-end_date = 2023       # Integer: year only
-end_date = "present"  # Literal: current/ongoing
-# end_date omitted = no date
-```
-
-### Arrays
-
-```toml
-# Multiple emails
-email = ["john@example.com", "jdoe@company.com"]
-
-# Multiple phones
-phone = ["+1-234-567-8900", "+1-987-654-3210"]
-
-# Multiple websites
-website = ["https://johndoe.com", "https://blog.johndoe.com"]
-```
-
-## Example Files
-
-### Minimal cv.toml
-
-```toml
-#:schema ../schema/schema.json
-
-[cv]
-name = "John Doe"
-email = "john@example.com"
-phone = "+1-234-567-8900"
-location = "San Francisco, CA"
-
-[[cv.sections.experience]]
-company = "Tech Corp"
-position = "Data Scientist"
-start_date = "2020"
-end_date = "present"
-highlights = [
-    "Built ML models",
-    "Improved accuracy by 20%"
-]
-
-[[cv.sections.education]]
-institution = "University"
-degree = "M.S."
-area = "Computer Science"
-end_date = 2020
-
-[[cv.sections.skills]]
-label = "Programming"
-details = "Python, SQL, R"
-```
-
-### Minimal letter.toml
-
-```toml
-#:schema ../schema/schema.json
-
-[letter.sender]
-name = "John Doe"
-email = "john@example.com"
-
-[letter.recipient]
 name = "Hiring Manager"
-company = "Tech Corp"
-address = "123 Tech Blvd, City, ST 12345"
+title = "Engineering Director"
+company = "Acme Corp"
+address = "456 Market St, San Francisco, CA"
 
 [letter.metadata]
-date = "auto"
+date = "auto" # or "YYYY-MM-DD"
+position_applied = "Staff Systems Engineer"
 
 [letter.content]
 salutation = "Dear Hiring Manager"
-opening = "I am writing to apply for the Data Scientist position."
-closing = "Thank you for your consideration."
+opening = "I am writing to apply for the Staff Systems Engineer role."
+closing = "Thank you for your time and consideration."
+
+[[letter.content.body]]
+paragraph = "Over the past six years I have built storage systems in Go..."
 ```
 
-## Validation
+Required fields:
 
-The agent validates all output using Pydantic models generated from `schema/schema.json`:
+- `letter.sender`: `name`, `email`
+- `letter.recipient`: `name`, `company`, `address`
+- `letter.metadata`: `date` (`"YYYY-MM-DD"` or `"auto"`)
+- `letter.content`: `salutation`, `opening`, `closing` (`body` is optional)
 
-- **Type checking**: Ensures all fields have correct types
-- **Required fields**: Validates all required fields are present
-- **Schema conformance**: Rejects invalid structures
-- **Automatic retry**: Retries or falls back to alternative model on failure
+## Field Types
 
-## IDE Support
-
-TOML files support IDE autocompletion via schema references:
-
-```toml
-#:schema ../schema/schema.json
-
-[cv]
-name = "..."
-```
-
-Schema comments are automatically added by `cvx build`.
-
-## Generating Pydantic Models
-
-Models are auto-generated from the schema:
-
-```bash
-datamodel-codegen --input schema/schema.json --output agent/cvx_agent/models.py
-```
-
-The Go CLI automatically regenerates models when the schema changes.
+- **Date:** `"YYYY-MM"` string, `YYYY` integer, or omitted.
+- **ExactDate (`end_date`):** `"YYYY-MM"`, `YYYY`, `"present"`, or omitted.
+- **Multi-value contact fields:** `email`, `phone`, and `website` accept either a single string or a string array.
