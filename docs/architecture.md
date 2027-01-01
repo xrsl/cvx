@@ -6,7 +6,7 @@
 
 - **Go**: CLI, orchestration, caching, GitHub integration
 - **Python**: AI agent with multi-provider support and schema validation
-- **LaTeX/Typst**: Document rendering
+- **Typst**: Document rendering
 
 ## System Architecture
 
@@ -65,7 +65,7 @@ Invoked when running `cvx build` without `-m` flag.
       │
       ▼
 ┌───────────────────────────┐
-│ LaTeX/Typst files         │
+│ CV and letter TOML files  │
 │ (modified directly)       │
 └───────────────────────────┘
 ```
@@ -237,8 +237,8 @@ This enables secure API key management across worktrees and CI/CD.
 ├── src/
 │   ├── cv.toml             # Structured CV data
 │   ├── letter.toml         # Structured letter data
-│   ├── cv.tex              # LaTeX CV template
-│   └── letter.tex          # LaTeX letter template
+│   ├── cv.typ              # Typst CV template
+│   └── letter.typ          # Typst letter template
 └── out/
     └── combined.pdf        # Generated PDF
 ```

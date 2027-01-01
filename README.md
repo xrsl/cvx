@@ -30,10 +30,11 @@ go install github.com/xrsl/cvx@latest
 
 ## Requirements
 
+- [Go](https://go.dev/dl/) 1.27.5+ - to install; Go 1.21+ downloads it automatically
 - `git` + [GitHub CLI](https://cli.github.com/) (`gh`) - installed and authenticated
 - [Claude CLI](https://github.com/anthropics/claude-code) or [Gemini CLI](https://github.com/google-gemini/gemini-cli)
 - [Typst](https://typst.app/) - for PDF rendering
-- [uv](https://docs.astral.sh/uv/) - for agent mode
+- [uv](https://docs.astral.sh/uv/) - for agent mode (fetches Python 3.15.3+ if missing)
 
 ## Quickstart
 

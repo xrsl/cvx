@@ -67,7 +67,7 @@ This keeps a permanent record of exactly what you sent to each company.
 
 - `git` and [GitHub CLI](https://cli.github.com/) (`gh`) - installed and authenticated
 - One of: [Claude CLI](https://github.com/anthropics/claude-code), [Gemini CLI](https://github.com/google-gemini/gemini-cli), or API keys
-- LaTeX: [BasicTeX](https://tug.org/mactex/morepackages.html), [MacTeX](https://tug.org/mactex/), or [TeX Live](https://tug.org/texlive/)
+- [Typst](https://typst.app/) - for PDF rendering
 - [uv](https://docs.astral.sh/uv/) - required for agent mode
 
 ## Documentation

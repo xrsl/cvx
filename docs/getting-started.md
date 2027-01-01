@@ -8,15 +8,13 @@ go install github.com/xrsl/cvx@latest
 
 ## Prerequisites
 
+- **[Go](https://go.dev/dl/)** 1.27.5+ - to install; Go 1.21+ downloads it automatically
 - **git** and [GitHub CLI](https://cli.github.com/) (`gh`) - authenticated
 - **AI CLI** (one of):
   - [Claude CLI](https://github.com/anthropics/claude-code)
   - [Gemini CLI](https://github.com/google-gemini/gemini-cli)
-- **LaTeX** (for PDF generation):
-  - [BasicTeX](https://tug.org/mactex/morepackages.html) (recommended for Mac)
-  - [MacTeX](https://tug.org/mactex/)
-  - [TeX Live](https://tug.org/texlive/)
-- **[uv](https://docs.astral.sh/uv/)** - required for agent mode
+- **[Typst](https://typst.app/)** - for PDF rendering
+- **[uv](https://docs.astral.sh/uv/)** - required for agent mode (fetches Python 3.15.3+ if missing)
 
 ## Setup
 

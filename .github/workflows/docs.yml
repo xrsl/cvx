@@ -28,7 +28,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build docs
-        run: uv run mkdocs build
+        run: uv run zensical build
 
       - uses: actions/configure-pages@v4
 

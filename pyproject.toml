@@ -2,10 +2,10 @@
 name = "cvx-docs"
 version = "0.0.0"
 description = "Documentation for cvx"
-requires-python = ">=3.10"
+requires-python = ">=3.15.3"
 dependencies = [
   "datamodel-code-generator>=0.51.0",
-  "mkdocs-material>=9.5",
+  "zensical>=0.1.8",
 ]
 
 [dependency-groups]
