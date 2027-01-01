@@ -5,6 +5,8 @@ Releases up to v0.5.0 are described on the [releases page](https://github.com/xr
 
 ## [Unreleased]
 
+## v0.6.0
+
 ### Added
 
 - **`cvx build`** replaces `cvx tailor`: interactive with a CLI agent, or through a provider's API with `-m`.
