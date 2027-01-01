@@ -28,8 +28,8 @@ func NewClient(agent string) (Client, error) {
 		}
 		// Parse "claude:sonnet-4.5" → "sonnet-4.5"
 		subAgent := ""
-		if idx := strings.Index(agent, ":"); idx != -1 {
-			subAgent = agent[idx+1:]
+		if _, after, ok := strings.Cut(agent, ":"); ok {
+			subAgent = after
 		}
 		return NewClaudeCLI(subAgent), nil
 	case agent == "gemini" || strings.HasPrefix(agent, "gemini:"):
@@ -38,8 +38,8 @@ func NewClient(agent string) (Client, error) {
 		}
 		// Parse "gemini:flash" → "flash"
 		subAgent := ""
-		if idx := strings.Index(agent, ":"); idx != -1 {
-			subAgent = agent[idx+1:]
+		if _, after, ok := strings.Cut(agent, ":"); ok {
+			subAgent = after
 		}
 		return NewGeminiCLI(subAgent), nil
 	default:

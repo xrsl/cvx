@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -46,26 +47,14 @@ func TestSupportedAgents(t *testing.T) {
 
 	// If any CLI is available, check the list is correct
 	if IsClaudeCLIAvailable() {
-		found := false
-		for _, a := range agents {
-			if a == "claude" {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(agents, "claude")
 		if !found {
 			t.Error("SupportedAgents() should include 'claude' when CLI is available")
 		}
 	}
 
 	if IsGeminiCLIAvailable() {
-		found := false
-		for _, a := range agents {
-			if a == "gemini" {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(agents, "gemini")
 		if !found {
 			t.Error("SupportedAgents() should include 'gemini' when CLI is available")
 		}

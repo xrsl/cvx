@@ -234,7 +234,7 @@ func TestRateLimiterWait(t *testing.T) {
 
 	// First 10 waits should be instant (using initial tokens)
 	start := time.Now()
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		if err := rl.Wait(ctx); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -273,7 +273,7 @@ func TestRateLimiterRefill(t *testing.T) {
 	ctx := context.Background()
 
 	// Drain all tokens
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		_ = rl.Wait(ctx)
 	}
 

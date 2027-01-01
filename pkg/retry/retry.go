@@ -100,8 +100,7 @@ func Do[T any](ctx context.Context, cfg Config, fn func() (T, error)) (T, error)
 	}
 
 	// Unwrap the retryable error for final return
-	var retryable *RetryableError
-	if errors.As(lastErr, &retryable) {
+	if retryable, ok := errors.AsType[*RetryableError](lastErr); ok {
 		return zero, retryable.Err
 	}
 	return zero, lastErr

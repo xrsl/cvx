@@ -292,8 +292,8 @@ func extractIssueFromBranch(branch string) string {
 	}
 
 	// Find the first segment before a dash that is all digits
-	idx := strings.Index(branch, "-")
-	if idx == -1 {
+	prefix, _, ok := strings.Cut(branch, "-")
+	if !ok {
 		// No dash, check if entire branch is a number
 		if isAllDigits(branch) {
 			return branch
@@ -301,7 +301,6 @@ func extractIssueFromBranch(branch string) string {
 		return ""
 	}
 
-	prefix := branch[:idx]
 	if isAllDigits(prefix) {
 		return prefix
 	}

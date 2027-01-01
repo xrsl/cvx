@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strings"
 )
 
 // CLI defines the interface for GitHub CLI operations
@@ -57,14 +58,7 @@ func (c *DefaultCLI) IssueCreate(repo, title, body string) (string, error) {
 func (c *DefaultCLI) IssueView(repo string, number int, fields []string) ([]byte, error) {
 	args := []string{"issue", "view", fmt.Sprintf("%d", number), "--repo", repo, "--json"}
 	if len(fields) > 0 {
-		fieldStr := ""
-		for i, f := range fields {
-			if i > 0 {
-				fieldStr += ","
-			}
-			fieldStr += f
-		}
-		args = append(args, fieldStr)
+		args = append(args, strings.Join(fields, ","))
 	}
 	cmd := exec.Command("gh", args...)
 	return cmd.Output()
@@ -99,14 +93,7 @@ func (c *DefaultCLI) IssueDeleteByStr(repo, issue string) error {
 func (c *DefaultCLI) IssueViewByStr(repo, issue string, fields []string) ([]byte, error) {
 	args := []string{"issue", "view", issue, "--repo", repo, "--json"}
 	if len(fields) > 0 {
-		fieldStr := ""
-		for i, f := range fields {
-			if i > 0 {
-				fieldStr += ","
-			}
-			fieldStr += f
-		}
-		args = append(args, fieldStr)
+		args = append(args, strings.Join(fields, ","))
 	}
 	cmd := exec.Command("gh", args...)
 	return cmd.Output()
@@ -123,14 +110,7 @@ func (c *DefaultCLI) IssueComment(repo, issue, body string) error {
 func (c *DefaultCLI) RepoView(repo string, fields []string) ([]byte, error) {
 	args := []string{"repo", "view", repo, "--json"}
 	if len(fields) > 0 {
-		fieldStr := ""
-		for i, f := range fields {
-			if i > 0 {
-				fieldStr += ","
-			}
-			fieldStr += f
-		}
-		args = append(args, fieldStr)
+		args = append(args, strings.Join(fields, ","))
 	}
 	cmd := exec.Command("gh", args...)
 	return cmd.Output()

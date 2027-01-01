@@ -10,7 +10,7 @@ import (
 
 // callAgentGeneric calls the agent with an action and input data.
 // This is the unified interface for all AI operations.
-func callAgentGeneric(action string, input map[string]interface{}, schemaPath string) (map[string]interface{}, error) {
+func callAgentGeneric(action string, input map[string]any, schemaPath string) (map[string]any, error) {
 	// Check if uv is available
 	if _, err := exec.LookPath("uv"); err != nil {
 		return nil, fmt.Errorf("uv is not installed. Please install uv: https://docs.astral.sh/uv/")
@@ -58,7 +58,7 @@ func callAgentGeneric(action string, input map[string]interface{}, schemaPath st
 	}
 
 	// Parse output JSON
-	var output map[string]interface{}
+	var output map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &output); err != nil {
 		return nil, fmt.Errorf("failed to parse output: %w\noutput: %s", err, stdout.String())
 	}
@@ -67,8 +67,8 @@ func callAgentGeneric(action string, input map[string]interface{}, schemaPath st
 }
 
 // callAgentExtract calls the agent to extract job posting fields.
-func callAgentExtract(jobText, url, schemaPrompt string) (map[string]interface{}, error) {
-	input := map[string]interface{}{
+func callAgentExtract(jobText, url, schemaPrompt string) (map[string]any, error) {
+	input := map[string]any{
 		"job_text":      jobText,
 		"url":           url,
 		"schema_prompt": schemaPrompt,
@@ -78,7 +78,7 @@ func callAgentExtract(jobText, url, schemaPrompt string) (map[string]interface{}
 
 // callAgentAdvise calls the agent to analyze job-CV match.
 func callAgentAdvise(jobPosting, cvContent, workflowPrompt, context string) (string, error) {
-	input := map[string]interface{}{
+	input := map[string]any{
 		"job_posting":     jobPosting,
 		"cv_content":      cvContent,
 		"workflow_prompt": workflowPrompt,

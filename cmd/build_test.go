@@ -3,7 +3,10 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/xrsl/cvx/pkg/config"
 )
 
 func TestReadCV(t *testing.T) {
@@ -42,7 +45,7 @@ func TestReadCV(t *testing.T) {
 	}
 
 	// Check nested sections
-	sections, ok := cv["sections"].(map[string]interface{})
+	sections, ok := cv["sections"].(map[string]any)
 	if !ok {
 		t.Fatalf("Expected sections to be a map")
 	}
@@ -81,7 +84,7 @@ func TestReadLetter(t *testing.T) {
 	}
 
 	// Validate sender
-	sender, ok := letter["sender"].(map[string]interface{})
+	sender, ok := letter["sender"].(map[string]any)
 	if !ok {
 		t.Fatalf("Expected sender to be a map")
 	}
@@ -90,7 +93,7 @@ func TestReadLetter(t *testing.T) {
 	}
 
 	// Validate recipient
-	recipient, ok := letter["recipient"].(map[string]interface{})
+	recipient, ok := letter["recipient"].(map[string]any)
 	if !ok {
 		t.Fatalf("Expected recipient to be a map")
 	}
@@ -104,12 +107,12 @@ func TestWriteCV(t *testing.T) {
 	cvPath := filepath.Join(tmpDir, "cv.yaml")
 
 	// Create test CV data
-	cv := map[string]interface{}{
+	cv := map[string]any{
 		"name":  "Test User",
 		"email": "test@example.com",
-		"sections": map[string]interface{}{
-			"experience": []interface{}{
-				map[string]interface{}{
+		"sections": map[string]any{
+			"experience": []any{
+				map[string]any{
 					"company":  "Test Corp",
 					"position": "Engineer",
 				},
@@ -142,21 +145,21 @@ func TestWriteLetter(t *testing.T) {
 	tmpDir := t.TempDir()
 	letterPath := filepath.Join(tmpDir, "letter.yaml")
 
-	letter := map[string]interface{}{
-		"sender": map[string]interface{}{
+	letter := map[string]any{
+		"sender": map[string]any{
 			"name":  "Test Sender",
 			"email": "sender@example.com",
 		},
-		"recipient": map[string]interface{}{
+		"recipient": map[string]any{
 			"name":    "Test Recipient",
 			"company": "Test Company",
 		},
-		"content": map[string]interface{}{
+		"content": map[string]any{
 			"salutation": "Dear Test",
 			"opening":    "Test opening",
 			"closing":    "Test closing",
 		},
-		"metadata": map[string]interface{}{
+		"metadata": map[string]any{
 			"date": "auto",
 		},
 	}
@@ -176,7 +179,7 @@ func TestWriteLetter(t *testing.T) {
 		t.Fatalf("Failed to read written letter: %v", err)
 	}
 
-	sender, ok := letterRead["sender"].(map[string]interface{})
+	sender, ok := letterRead["sender"].(map[string]any)
 	if !ok {
 		t.Fatalf("Expected sender to be a map")
 	}
@@ -190,12 +193,12 @@ func TestReadWriteRoundTrip(t *testing.T) {
 	cvPath := filepath.Join(tmpDir, "cv.yaml")
 
 	// Original data
-	original := map[string]interface{}{
+	original := map[string]any{
 		"name":  "Round Trip",
 		"email": "roundtrip@example.com",
-		"sections": map[string]interface{}{
-			"skills": []interface{}{
-				map[string]interface{}{
+		"sections": map[string]any{
+			"skills": []any{
+				map[string]any{
 					"label":   "Programming",
 					"details": "Go, Python, JavaScript",
 				},
@@ -269,5 +272,23 @@ email: test@example.com
 	// Should return nil/empty map for missing cv field
 	if len(cv) > 0 {
 		t.Logf("Got CV data even without cv field wrapper: %v", cv)
+	}
+}
+
+func TestBuildBuildPromptUsesConfiguredPaths(t *testing.T) {
+	t.Chdir(t.TempDir()) // no .cvx/workflows here, so the embedded default is used
+
+	cfg := &config.Config{
+		CV:     config.CVConfig{Source: "my/cv.toml"},
+		Letter: config.LetterConfig{Source: "my/letter.toml"},
+	}
+	prompt, err := buildBuildPrompt(cfg, "the posting")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"CV to `my/cv.toml`", "letter to `my/letter.toml`", "the posting"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
 	}
 }

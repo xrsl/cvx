@@ -58,7 +58,7 @@ func buildModelList() string {
 
 	var sb strings.Builder
 	for _, e := range entries {
-		sb.WriteString(fmt.Sprintf("  %-12s → %s\n", e.short, e.long))
+		fmt.Fprintf(&sb, "  %-12s → %s\n", e.short, e.long)
 	}
 	return sb.String()
 }
@@ -234,9 +234,11 @@ func buildBuildPrompt(cfg *config.Config, issueBody string) (string, error) {
 
 	data := struct {
 		CVYAMLPath    string
+		LetterPath    string
 		ReferencePath string
 	}{
 		CVYAMLPath:    cfg.CV.Source,
+		LetterPath:    cfg.Letter.Source,
 		ReferencePath: cfg.Paths.Reference,
 	}
 
@@ -253,14 +255,14 @@ func buildBuildPrompt(cfg *config.Config, issueBody string) (string, error) {
 // ========================================
 
 // readCV reads cv.yaml or cv.toml and extracts the cv field
-func readCV(path string) (map[string]interface{}, error) {
+func readCV(path string) (map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 
 	var wrapper struct {
-		CV map[string]interface{} `yaml:"cv" toml:"cv"`
+		CV map[string]any `yaml:"cv" toml:"cv"`
 	}
 
 	// Detect format based on file extension
@@ -277,14 +279,14 @@ func readCV(path string) (map[string]interface{}, error) {
 }
 
 // readLetter reads letter.yaml or letter.toml and extracts the letter field
-func readLetter(path string) (map[string]interface{}, error) {
+func readLetter(path string) (map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 
 	var wrapper struct {
-		Letter map[string]interface{} `yaml:"letter" toml:"letter"`
+		Letter map[string]any `yaml:"letter" toml:"letter"`
 	}
 
 	// Detect format based on file extension
@@ -302,10 +304,10 @@ func readLetter(path string) (map[string]interface{}, error) {
 
 // removeNilValues recursively removes nil values from maps and slices
 // This prevents "null" from appearing in YAML output
-func removeNilValues(data interface{}) interface{} {
+func removeNilValues(data any) any {
 	switch v := data.(type) {
-	case map[string]interface{}:
-		result := make(map[string]interface{})
+	case map[string]any:
+		result := make(map[string]any)
 		for key, val := range v {
 			if val != nil {
 				cleaned := removeNilValues(val)
@@ -315,8 +317,8 @@ func removeNilValues(data interface{}) interface{} {
 			}
 		}
 		return result
-	case []interface{}:
-		result := make([]interface{}, 0, len(v))
+	case []any:
+		result := make([]any, 0, len(v))
 		for _, val := range v {
 			if val != nil {
 				cleaned := removeNilValues(val)
@@ -332,12 +334,12 @@ func removeNilValues(data interface{}) interface{} {
 }
 
 // writeData is a generic function to write CV or Letter data with schema support
-func writeData(path string, data map[string]interface{}, fieldName, schemaPath string) error {
+func writeData(path string, data map[string]any, fieldName, schemaPath string) error {
 	// Remove nil values to avoid "null" in output
-	cleaned := removeNilValues(data).(map[string]interface{})
+	cleaned := removeNilValues(data).(map[string]any)
 
 	// Create wrapper with dynamic field name
-	wrapper := map[string]interface{}{
+	wrapper := map[string]any{
 		fieldName: cleaned,
 	}
 
@@ -386,12 +388,12 @@ func writeData(path string, data map[string]interface{}, fieldName, schemaPath s
 }
 
 // writeCV writes cv data back to cv.yaml or cv.toml
-func writeCV(path string, cv map[string]interface{}, schemaPath string) error {
+func writeCV(path string, cv map[string]any, schemaPath string) error {
 	return writeData(path, cv, "cv", schemaPath)
 }
 
 // writeLetter writes letter data back to letter.yaml or letter.toml
-func writeLetter(path string, letter map[string]interface{}, schemaPath string) error {
+func writeLetter(path string, letter map[string]any, schemaPath string) error {
 	return writeData(path, letter, "letter", schemaPath)
 }
 
@@ -492,7 +494,7 @@ func regenerateModels(agentDir, schemaPath string) {
 
 	// Preprocess schema: remove '#' prefixes from definitions
 	// This fixes the infinite recursion issue with datamodel-codegen
-	var schema map[string]interface{}
+	var schema map[string]any
 	if err := json.Unmarshal(schemaData, &schema); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: failed to parse schema: %v\n", err)
 		return
@@ -541,10 +543,10 @@ func regenerateModels(agentDir, schemaPath string) {
 }
 
 // cleanSchema removes '#' prefixes from definition names to fix datamodel-codegen issues
-func cleanSchema(schema map[string]interface{}) {
+func cleanSchema(schema map[string]any) {
 	// Process $defs: rename keys to remove '#' prefix
-	if defs, ok := schema["$defs"].(map[string]interface{}); ok {
-		newDefs := make(map[string]interface{})
+	if defs, ok := schema["$defs"].(map[string]any); ok {
+		newDefs := make(map[string]any)
 		for key, value := range defs {
 			cleanKey := strings.TrimPrefix(key, "#")
 			newDefs[cleanKey] = value
@@ -557,9 +559,9 @@ func cleanSchema(schema map[string]interface{}) {
 }
 
 // fixRefs recursively replaces $ref values to remove '#' prefixes
-func fixRefs(v interface{}) {
+func fixRefs(v any) {
 	switch val := v.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		// Check if this object has a $ref
 		if ref, ok := val["$ref"].(string); ok {
 			// Replace #/$defs/#Name with #/$defs/Name
@@ -569,7 +571,7 @@ func fixRefs(v interface{}) {
 		for _, child := range val {
 			fixRefs(child)
 		}
-	case []interface{}:
+	case []any:
 		// Recurse into array elements
 		for _, child := range val {
 			fixRefs(child)
@@ -579,7 +581,7 @@ func fixRefs(v interface{}) {
 
 // Go boundary: subprocess management, JSON marshaling
 // Agent boundary: AI calls, validation, caching
-func callAgent(jobPosting string, cv, letter map[string]interface{}, schemaPath string) (cvOut, letterOut map[string]interface{}, err error) {
+func callAgent(jobPosting string, cv, letter map[string]any, schemaPath string) (cvOut, letterOut map[string]any, err error) {
 	// Check if uv is available
 	if _, err := exec.LookPath("uv"); err != nil {
 		return nil, nil, fmt.Errorf("uv is not installed. Please install uv: https://docs.astral.sh/uv/")
@@ -595,7 +597,7 @@ func callAgent(jobPosting string, cv, letter map[string]interface{}, schemaPath 
 	regenerateModels(agentDir, schemaPath)
 
 	// Prepare input JSON
-	input := map[string]interface{}{
+	input := map[string]any{
 		"job_posting": jobPosting,
 		"cv":          cv,
 		"letter":      letter,
@@ -630,8 +632,8 @@ func callAgent(jobPosting string, cv, letter map[string]interface{}, schemaPath 
 
 	// Parse output JSON
 	var output struct {
-		CV     map[string]interface{} `json:"cv"`
-		Letter map[string]interface{} `json:"letter"`
+		CV     map[string]any `json:"cv"`
+		Letter map[string]any `json:"letter"`
 	}
 
 	if err := json.Unmarshal(stdout.Bytes(), &output); err != nil {
@@ -649,7 +651,7 @@ func callAgent(jobPosting string, cv, letter map[string]interface{}, schemaPath 
 }
 
 // callAgentWithSpinner wraps callAgent with a spinner
-func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[string]interface{}, schemaPath string) (cvOut, letterOut map[string]interface{}, err error) {
+func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[string]any, schemaPath string) (cvOut, letterOut map[string]any, err error) {
 	// Start spinner
 	done := make(chan bool)
 	go func() {

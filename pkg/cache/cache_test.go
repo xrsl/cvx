@@ -145,12 +145,12 @@ func TestReadWriteCache(t *testing.T) {
 	defer func() { _ = os.Chdir(originalDir) }()
 
 	key := "test-key-12345"
-	cvOut := map[string]interface{}{
+	cvOut := map[string]any{
 		"name":  "John Doe",
 		"email": "john@example.com",
 	}
-	letterOut := map[string]interface{}{
-		"sender": map[string]interface{}{
+	letterOut := map[string]any{
+		"sender": map[string]any{
 			"name":  "John Doe",
 			"email": "john@example.com",
 		},
@@ -206,7 +206,7 @@ func TestCacheHitMiss(t *testing.T) {
 	}
 
 	// Write it
-	err := Write(key, map[string]interface{}{}, map[string]interface{}{})
+	err := Write(key, map[string]any{}, map[string]any{})
 	if err != nil {
 		t.Fatalf("Write failed: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestCachePathCreatesDirectories(t *testing.T) {
 	}
 
 	// Write should create it
-	err := Write(key, map[string]interface{}{}, map[string]interface{}{})
+	err := Write(key, map[string]any{}, map[string]any{})
 	if err != nil {
 		t.Fatalf("Write failed: %v", err)
 	}

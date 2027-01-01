@@ -13,7 +13,7 @@
 //
 // To update default prompts:
 //  1. Edit the relevant file in pkg/workflow/defaults/
-//  2. Rebuild the binary with 'make build'
+//  2. Rebuild the binary with 'just build'
 //
 // The embedded content will be automatically updated at compile time.
 //

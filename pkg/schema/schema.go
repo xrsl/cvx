@@ -113,7 +113,7 @@ func (s *Schema) GeneratePromptParts(url, jobText string) (system, user string) 
 			nullHint = " or null if not found"
 		}
 
-		sb.WriteString(fmt.Sprintf("- %s: %s%s\n", f.ID, hint, nullHint))
+		fmt.Fprintf(&sb, "- %s: %s%s\n", f.ID, hint, nullHint)
 	}
 
 	system = sb.String()
@@ -126,13 +126,13 @@ func (s *Schema) BuildIssueBody(data map[string]any) string {
 	var sb strings.Builder
 
 	for _, f := range s.Fields {
-		sb.WriteString(fmt.Sprintf("### %s\n\n", f.Label))
+		fmt.Fprintf(&sb, "### %s\n\n", f.Label)
 
 		val, ok := data[f.ID]
 		if !ok || val == nil {
 			sb.WriteString("_No response_")
 		} else {
-			sb.WriteString(fmt.Sprintf("%v", val))
+			fmt.Fprintf(&sb, "%v", val)
 		}
 
 		sb.WriteString("\n\n")

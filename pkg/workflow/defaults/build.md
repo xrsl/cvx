@@ -21,8 +21,8 @@ Build tailored application materials for the job posting.
 
 4. **Write files:**
 
-   - Write tailored CV to `src/cv.tex`
-   - Write cover letter to `src/letter.tex`
+   - Write tailored CV to `{{.CVYAMLPath}}`
+   - Write cover letter to `{{.LetterPath}}`
    - Both files MUST be written - do not skip the cover letter
 
 5. **Verify accuracy:**
@@ -32,7 +32,7 @@ Build tailored application materials for the job posting.
 
 6. **Build & preview:**
 
-   - If makefile exists: `make combined && code build/combined.pdf`
+   - If the justfile has a `render` recipe: run `just render`, then open `out/combined.pdf`
 
 7. **Apply feedback iterations:**
    - When user provides feedback via `-c` flag, apply changes

@@ -37,7 +37,7 @@ func CachePath(key string) string {
 }
 
 // Read reads cached output for a given key
-func Read(key string) (map[string]interface{}, error) {
+func Read(key string) (map[string]any, error) {
 	path := CachePath(key)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -45,21 +45,21 @@ func Read(key string) (map[string]interface{}, error) {
 	}
 
 	var output struct {
-		CV     map[string]interface{} `json:"cv"`
-		Letter map[string]interface{} `json:"letter"`
+		CV     map[string]any `json:"cv"`
+		Letter map[string]any `json:"letter"`
 	}
 	if err := json.Unmarshal(data, &output); err != nil {
 		return nil, fmt.Errorf("failed to parse cache: %w", err)
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"cv":     output.CV,
 		"letter": output.Letter,
 	}, nil
 }
 
 // Write writes output to cache for a given key
-func Write(key string, cvOut, letterOut map[string]interface{}) error {
+func Write(key string, cvOut, letterOut map[string]any) error {
 	path := CachePath(key)
 
 	// Ensure .cvx/.gitignore exists
@@ -72,7 +72,7 @@ func Write(key string, cvOut, letterOut map[string]interface{}) error {
 		return fmt.Errorf("failed to create cache dir: %w", err)
 	}
 
-	output := map[string]interface{}{
+	output := map[string]any{
 		"cv":     cvOut,
 		"letter": letterOut,
 	}
