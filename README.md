@@ -48,7 +48,7 @@ Full docs live at [xrsl.github.io/cvx](https://xrsl.github.io/cvx):
 - [CLI Reference](docs/cli-reference.md) — generated `--help` output for every command
 - [Configuration](docs/configuration.md) — `cvx.toml`, BYOK model aliases, `.env` lookup, custom prompts
 - [Schema](docs/schema.md) — CV and cover letter TOML/YAML structure
-- [Architecture](docs/architecture.md) — Go CLI, embedded Python runner, schema codegen
+- [Architecture](docs/architecture.md) — Go CLI, embedded Python runner, schema validation
 
 ## License
 

@@ -126,7 +126,7 @@ func runAdd(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		log("Extracting with agent (%s)...", modelFlag)
-		data, err = extractWithAgent(sch, url, jobText)
+		data, err = extractWithAgent(ctx, sch, url, jobText)
 	} else {
 		// CLI agent mode
 		var agent string
@@ -346,7 +346,7 @@ func cleanHTML(html string) (string, error) {
 }
 
 // extractWithAgent uses the pydantic-ai agent for extraction
-func extractWithAgent(sch *schema.Schema, url, jobText string) (map[string]any, error) {
+func extractWithAgent(ctx context.Context, sch *schema.Schema, url, jobText string) (map[string]any, error) {
 	schemaPrompt, _ := sch.GeneratePromptParts(url, jobText)
 
 	// Start spinner
@@ -367,7 +367,7 @@ func extractWithAgent(sch *schema.Schema, url, jobText string) (map[string]any, 
 		}
 	}()
 
-	data, err := callAgentExtract(jobText, url, schemaPrompt)
+	data, err := callAgentExtract(ctx, jobText, url, schemaPrompt)
 
 	done <- true
 	close(done)

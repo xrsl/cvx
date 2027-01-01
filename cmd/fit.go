@@ -115,7 +115,7 @@ func resolveFitCLIAgent(cfg *config.Config) (string, error) {
 }
 
 // runFitURLWithAgent runs fit for URL using agent
-func runFitURLWithAgent(_ context.Context, cfg *config.Config, url string) error {
+func runFitURLWithAgent(ctx context.Context, cfg *config.Config, url string) error {
 	if fitPostAsCommentFlag {
 		fmt.Println("Warning: --post-as-comment flag is not supported for URL-based analysis")
 		fmt.Println("Create an issue first, then run 'cvx fit <issue-number> --post-as-comment'")
@@ -128,7 +128,7 @@ func runFitURLWithAgent(_ context.Context, cfg *config.Config, url string) error
 		return err
 	}
 
-	result, err := runFitWithAgent(workflowPrompt, url, "", fitContextFlag)
+	result, err := runFitWithAgent(ctx, workflowPrompt, url, "", fitContextFlag)
 	if err != nil {
 		return err
 	}
@@ -188,7 +188,7 @@ func runFitIssueWithAgent(ctx context.Context, cfg *config.Config, issueNum stri
 	return runFitIssueAnalysisWithAgent(ctx, cfg, issueNum, matchPath)
 }
 
-func runFitIssueAnalysisWithAgent(_ context.Context, cfg *config.Config, issueNum, matchPath string) error {
+func runFitIssueAnalysisWithAgent(ctx context.Context, cfg *config.Config, issueNum, matchPath string) error {
 	// Fetch issue body for context
 	issueBody, err := fetchIssueBody(cfg.GitHub.Repo, issueNum)
 	if err != nil {
@@ -202,7 +202,7 @@ func runFitIssueAnalysisWithAgent(_ context.Context, cfg *config.Config, issueNu
 		return err
 	}
 
-	result, err := runFitWithAgent(workflowPrompt, issueBody, "", fitContextFlag)
+	result, err := runFitWithAgent(ctx, workflowPrompt, issueBody, "", fitContextFlag)
 	if err != nil {
 		return err
 	}
@@ -221,7 +221,7 @@ func runFitIssueAnalysisWithAgent(_ context.Context, cfg *config.Config, issueNu
 	return nil
 }
 
-func runFitWithAgent(workflowPrompt, jobPosting, cvContent, ctxStr string) (string, error) {
+func runFitWithAgent(ctx context.Context, workflowPrompt, jobPosting, cvContent, ctxStr string) (string, error) {
 	// Start spinner
 	done := make(chan bool)
 	go func() {
@@ -240,7 +240,7 @@ func runFitWithAgent(workflowPrompt, jobPosting, cvContent, ctxStr string) (stri
 		}
 	}()
 
-	result, err := callAgentFit(jobPosting, cvContent, workflowPrompt, ctxStr)
+	result, err := callAgentFit(ctx, jobPosting, cvContent, workflowPrompt, ctxStr)
 
 	done <- true
 	close(done)

@@ -34,14 +34,14 @@ test-coverage: go::cover agent::cover
 # The cache holds the agent extracted from the previous binary, so it goes too.
 [doc("Build and install the CLI to ~/.local/bin")]
 build: && (_ok "Installed to ~/.local/bin/cvx")
-    rm -rf ~/.cache/cvx/agent
+    rm -rf ~/.cache/cvx/agent*
     mkdir -p ~/.local/bin
     go build -o ~/.local/bin/cvx .
 
 # Clean test and coverage artifacts
 clean: && (_ok "Cleaned")
     rm -rf coverage.out coverage.html
-    rm -rf agent/htmlcov agent/.coverage agent/.pytest_cache
+    rm -rf agent/htmlcov agent/.coverage agent/.pytest_cache agent/.mypy_cache agent/.ruff_cache
     rm -f agent/test_input.json agent/output.json
 
 # Print the file tree

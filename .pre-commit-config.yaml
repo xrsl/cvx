@@ -23,6 +23,14 @@ repos:
   hooks:
     - id: golangci-lint
 
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.17.8
+  hooks:
+    - id: ruff-check
+      files: ^agent/
+    - id: ruff-format
+      files: ^agent/
+
 - repo: https://github.com/instrumentl/pre-commit-just
   rev: v0.1
   hooks:

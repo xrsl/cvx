@@ -10,7 +10,7 @@ flowchart TD
   CLI["cvx (Go CLI)"]
   GH["pkg/gh + pkg/project<br/>gh CLI (REST + GraphQL)"]
   SUB["AI sub path (pkg/ai)<br/>claude / agy / codex CLI"]
-  BYOK["BYOK path (cmd/agent.go)<br/>uvx --from ~/.cache/cvx/agent-{hash} cvx-agent"]
+  BYOK["BYOK path (cmd/agent.go)<br/>uv run --project ~/.cache/cvx/agent-{hash} --no-dev cvx-agent"]
   API["Anthropic / Google / OpenAI APIs"]
 
   CLI --> GH
@@ -32,22 +32,22 @@ Used by default (or with `-a <agent[:model]>`):
 
 Triggered whenever `-m <model>` is set:
 
-1. `embed.go` embeds the `agent/` directory into the Go binary (`//go:embed agent`).
-2. On first run, `cvx` extracts it to `~/.cache/cvx/agent-<hash>/`, one directory per agent version.
-3. `cvx` resolves short model aliases (`pkg/ai.GetModel`) into `CVX_MODEL` and invokes `uvx --from ~/.cache/cvx/agent-<hash> cvx-agent` with the current environment (including loaded `.env` keys).
-4. Communication happens over JSON on stdin/stdout using an `action` discriminator:
+1. `embed.go` embeds only the runtime files (`agent/pyproject.toml`, `agent/uv.lock`, `agent/README.md`, and `agent/src`) into the Go binary.
+2. On first run, `cvx` atomically extracts them to `~/.cache/cvx/agent-<hash>/`, one directory per agent version.
+3. `cvx` resolves short model aliases (`pkg/ai.GetModel`) into `CVX_MODEL` and invokes `uv run --project ~/.cache/cvx/agent-<hash> --no-dev cvx-agent` with the current environment (including loaded `.env` keys).
+4. Communication happens over JSON on stdin/stdout using a Pydantic-validated `action` discriminator:
    - `extract` (`cvx add`): returns a dynamic field map matching the job-ad schema prompt.
    - `fit` (`cvx fit`): returns `{"analysis": "..."}`.
-   - `build` (`cvx build`): validates output against the generated Pydantic `Model` and returns `{"cv": {...}, "letter": {...}}`.
-5. `agent/cvx_agent/agents.py` routes models by name prefix/family (`OpenAIResponsesModel`, `GoogleModel`, `AnthropicModel`) and makes up to 2 attempts. A wrong model name or a missing key fails at once. It switches to another model only if `CVX_FALLBACK_MODEL` is set, and `cvx` then says so.
+   - `build` (`cvx build`): validates output against the project's JSON Schema (passed in-memory as `output_schema`) or the built-in Pydantic `Model`, and returns `{"cv": {...}, "letter": {...}}`.
+5. `agent/src/cvx_agent/providers.py` routes models by explicit `provider:model` syntax or model family (`OpenAIResponsesModel`, `GoogleModel`, `AnthropicModel`) with request timeouts and bounded exponential backoff on transient errors. Wrong model names, validation errors, or missing keys fail immediately. It switches to another model only if `CVX_FALLBACK_MODEL` is set, and `cvx` then says so.
 6. On `build`, Go strips `nil` values, marshals back to TOML or YAML based on the source extension, prepends the editor schema directive, and runs `tombi format` for TOML files when available.
 
-## Schema Codegen
+## Schema Validation
 
-Before running a BYOK `build`, `cvx` hashes `schema/schema.json` (SHA-256) against `~/.cache/cvx/agent-<hash>/.schema_hash`:
+Before running a BYOK `build`, `cvx` loads `schema/schema.json` (if present) and passes it directly in the JSON request payload (`output_schema`):
 
-- If unchanged, existing `cvx_agent/models.py` is reused.
-- If changed, `cvx` strips leading `#` prefixes from `$defs` keys and `$ref` targets (avoiding recursion bugs in codegen) and runs `uv run datamodel-codegen` inside the cached agent directory to regenerate `pydantic_v2.BaseModel` classes.
+- `cvx_agent` strips leading `#` prefixes from `$defs` keys and `$ref` targets in memory and validates model output via `pydantic-ai`'s `StructuredDict(..., validate=True)`. Optional fields may be `null`.
+- If no project schema exists (or it cannot be used, e.g. recursive `$ref`s, which `cvx` then says), `cvx_agent` falls back to its built-in Pydantic `Model` without mutating the extracted cache directory.
 
 ## GitHub Integration and Caching
 

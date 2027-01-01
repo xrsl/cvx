@@ -9,7 +9,7 @@ When `cvx build -m` writes a file, it prepends an editor schema directive so edi
 
 The layout below is the one built into `cvx`. Your own `schema/schema.json` replaces it when present, and may differ.
 
-See [Schema Codegen](architecture.md#schema-codegen) for how `cvx` keeps Pydantic models in sync with `schema/schema.json`.
+See [Schema Validation](architecture.md#schema-validation) for how `cvx` validates model output against `schema/schema.json`.
 
 ## CV Structure
 

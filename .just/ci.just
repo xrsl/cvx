@@ -17,9 +17,12 @@ prek:
     just _live "Running the pre-commit hooks" "hooks passed" \
         bash -o pipefail -c 'git ls-files -z --cached --others --exclude-standard | prek run --files0-from -'
 
-# Lint every Go file (the pre-commit hook reports only new issues)
+# Lint Go and Python agent code
 lint:
     just _live "Linting the Go code" "go linted" golangci-lint run
+    just _live "Linting the agent code" "agent linted" uv run --locked --directory agent ruff check .
+    just _live "Checking agent formatting" "agent formatted" uv run --locked --directory agent ruff format --check .
+    just _live "Typechecking the agent code" "agent typechecked" uv run --locked --directory agent mypy
 
 # Scan for known vulnerabilities in the Go code
 vuln:

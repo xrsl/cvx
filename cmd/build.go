@@ -3,10 +3,8 @@ package cmd
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
-	"encoding/json"
+	"context"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -99,7 +97,7 @@ func runBuild(cmd *cobra.Command, args []string) error {
 		if err := setAgentModel(modelFlag); err != nil {
 			return err
 		}
-		return runBuildWithAgent(cfg, issueNum)
+		return runBuildWithAgent(cmd.Context(), cfg, issueNum)
 	}
 
 	// Interactive CLI mode (default)
@@ -402,257 +400,8 @@ func formatTOML(path string) {
 	_ = cmd.Run() // ignore errors - formatting is best-effort
 }
 
-// callAgent calls the agent subprocess with JSON stdin/stdout
-// extractAgentToCache extracts the embedded agent to a cache directory for reuse
-func extractAgentToCache() (string, error) {
-	if agentFS == nil {
-		return "", fmt.Errorf("agent filesystem not initialized")
-	}
-
-	// One directory per agent version, so that an upgraded cvx does not run the old agent
-	hash := sha256.New()
-	err := fs.WalkDir(*agentFS, "agent", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(*agentFS, path)
-		_, _ = fmt.Fprintf(hash, "%s %d\n%s", path, len(data), data)
-		return err
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to read embedded agent: %w", err)
-	}
-	cacheDir := filepath.Join(os.ExpandEnv("$HOME"), ".cache", "cvx", fmt.Sprintf("agent-%x", hash.Sum(nil)[:6]))
-
-	// Check if already extracted
-	if stat, err := os.Stat(cacheDir); err == nil && stat.IsDir() {
-		// Cache exists, reuse it
-		return cacheDir, nil
-	}
-
-	// Create cache directory
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return "", fmt.Errorf("failed to create cache dir: %w", err)
-	}
-
-	// Walk the embedded FS and extract all files
-	err = fs.WalkDir(*agentFS, "agent", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		// Get relative path (remove "agent" or "agent/" prefix)
-		relPath := strings.TrimPrefix(path, "agent")
-		relPath = strings.TrimPrefix(relPath, "/")
-		if relPath == "" {
-			return nil // skip the agent directory itself
-		}
-
-		targetPath := filepath.Join(cacheDir, relPath)
-
-		if d.IsDir() {
-			return os.MkdirAll(targetPath, 0o755)
-		}
-
-		// Read file from embedded FS
-		data, err := fs.ReadFile(*agentFS, path)
-		if err != nil {
-			return err
-		}
-
-		// Write to cache directory
-		return os.WriteFile(targetPath, data, 0o644)
-	})
-
-	if err != nil {
-		_ = os.RemoveAll(cacheDir) // cleanup on error
-		return "", fmt.Errorf("failed to extract agent: %w", err)
-	}
-
-	return cacheDir, nil
-}
-
-// regenerateModels regenerates models.py from schema.json in the agent directory
-// Only regenerates if the schema has changed since last generation
-func regenerateModels(agentDir, schemaPath string) {
-	if schemaPath == "" || agentDir == "" {
-		return // skip if no schema provided
-	}
-
-	// Check if schema exists
-	schemaData, err := os.ReadFile(schemaPath)
-	if err != nil {
-		return // skip if schema doesn't exist
-	}
-
-	// Compute schema hash
-	schemaHash := fmt.Sprintf("%x", sha256.Sum256(schemaData))
-	hashPath := filepath.Join(agentDir, ".schema_hash")
-
-	// Check if models.py needs regeneration
-	if existingHash, err := os.ReadFile(hashPath); err == nil {
-		if string(existingHash) == schemaHash {
-			// Schema hasn't changed, skip regeneration
-			return
-		}
-	}
-
-	modelsPath := filepath.Join(agentDir, "cvx_agent", "models.py")
-
-	// Preprocess schema: remove '#' prefixes from definitions
-	// This fixes the infinite recursion issue with datamodel-codegen
-	var schema map[string]any
-	if err := json.Unmarshal(schemaData, &schema); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to parse schema: %v\n", err)
-		return
-	}
-
-	// Clean the schema to work with datamodel-codegen
-	cleanSchema(schema)
-
-	// Write cleaned schema to temp file
-	cleanedData, err := json.MarshalIndent(schema, "", "  ")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to marshal cleaned schema: %v\n", err)
-		return
-	}
-
-	tmpSchemaPath := filepath.Join(agentDir, ".schema_cleaned.json")
-	if err := os.WriteFile(tmpSchemaPath, cleanedData, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to write cleaned schema: %v\n", err)
-		return
-	}
-	defer func() { _ = os.Remove(tmpSchemaPath) }() // cleanup temp file
-
-	// Run datamodel-codegen via uv run from the agent directory
-	cmd := exec.Command(
-		"uv", "run",
-		"datamodel-codegen",
-		"--input", tmpSchemaPath,
-		"--input-file-type", "jsonschema",
-		"--output", modelsPath,
-		"--output-model-type", "pydantic_v2.BaseModel",
-		"--disable-warnings",
-	)
-	cmd.Dir = agentDir
-
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		// Just log warning, don't fail the build
-		fmt.Fprintf(os.Stderr, "Warning: failed to regenerate models.py: %v\n%s\n", err, stderr.String())
-		return
-	}
-
-	// Save the schema hash
-	_ = os.WriteFile(hashPath, []byte(schemaHash), 0o644)
-}
-
-// cleanSchema removes '#' prefixes from definition names to fix datamodel-codegen issues
-func cleanSchema(schema map[string]any) {
-	// Process $defs: rename keys to remove '#' prefix
-	if defs, ok := schema["$defs"].(map[string]any); ok {
-		newDefs := make(map[string]any)
-		for key, value := range defs {
-			cleanKey := strings.TrimPrefix(key, "#")
-			newDefs[cleanKey] = value
-		}
-		schema["$defs"] = newDefs
-	}
-
-	// Recursively fix all $ref values
-	fixRefs(schema)
-}
-
-// fixRefs recursively replaces $ref values to remove '#' prefixes
-func fixRefs(v any) {
-	switch val := v.(type) {
-	case map[string]any:
-		// Check if this object has a $ref
-		if ref, ok := val["$ref"].(string); ok {
-			// Replace #/$defs/#Name with #/$defs/Name
-			val["$ref"] = strings.ReplaceAll(ref, "#/$defs/#", "#/$defs/")
-		}
-		// Recurse into all values
-		for _, child := range val {
-			fixRefs(child)
-		}
-	case []any:
-		// Recurse into array elements
-		for _, child := range val {
-			fixRefs(child)
-		}
-	}
-}
-
-// Go boundary: subprocess management, JSON marshaling
-// Agent boundary: AI calls, validation, caching
-func callAgent(jobPosting string, cv, letter map[string]any, schemaPath string) (cvOut, letterOut map[string]any, err error) {
-	// Check if uv is available
-	if _, err := exec.LookPath("uv"); err != nil {
-		return nil, nil, fmt.Errorf("uv is not installed. Please install uv: https://docs.astral.sh/uv/")
-	}
-
-	// Extract embedded agent to cache directory
-	agentDir, err := extractAgentToCache()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	// Regenerate models.py from project schema
-	regenerateModels(agentDir, schemaPath)
-
-	// Prepare input JSON
-	input := map[string]any{
-		"job_posting": jobPosting,
-		"cv":          cv,
-		"letter":      letter,
-	}
-
-	inputJSON, err := json.Marshal(input)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to marshal input: %w", err)
-	}
-
-	// Call agent via uvx
-	cmd := exec.Command("uvx", "--from", agentDir, "cvx-agent")
-	cmd.Stdin = bytes.NewReader(inputJSON)
-
-	// Pass environment variables to subprocess (including API keys)
-	cmd.Env = os.Environ()
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		return nil, nil, fmt.Errorf("agent failed: %w\nstderr: %s", err, stderr.String())
-	}
-	printAgentNotices(stderr.String())
-
-	// Parse output JSON
-	var output struct {
-		CV     map[string]any `json:"cv"`
-		Letter map[string]any `json:"letter"`
-	}
-
-	if err := json.Unmarshal(stdout.Bytes(), &output); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse output: %w\noutput: %s", err, stdout.String())
-	}
-
-	// Validate output has required fields
-	if output.CV == nil || output.Letter == nil {
-		// Debug: show what we actually got
-		fmt.Fprintf(os.Stderr, "Debug: agent output:\n%s\n", stdout.String())
-		return nil, nil, fmt.Errorf("invalid output: missing cv or letter fields (cv=%v, letter=%v)", output.CV == nil, output.Letter == nil)
-	}
-
-	return output.CV, output.Letter, nil
-}
-
-// callAgentWithSpinner wraps callAgent with a spinner
-func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[string]any, schemaPath string) (cvOut, letterOut map[string]any, err error) {
+// callAgentWithSpinner wraps callAgentBuild with a spinner.
+func callAgentWithSpinner(ctx context.Context, modelName string, jobPosting string, cv, letter map[string]any, schemaPath string) (cvOut, letterOut map[string]any, err error) {
 	// Start spinner
 	done := make(chan bool)
 	go func() {
@@ -671,7 +420,7 @@ func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[st
 		}
 	}()
 
-	cvOut, letterOut, err = callAgent(jobPosting, cv, letter, schemaPath)
+	cvOut, letterOut, err = callAgentBuild(ctx, jobPosting, cv, letter, schemaPath)
 
 	done <- true
 	close(done)
@@ -681,7 +430,7 @@ func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[st
 
 // runBuildWithAgent executes the build command using the agent
 // This mode is triggered when -m flag is used without --call-api-directly
-func runBuildWithAgent(cfg *config.Config, issueNum string) error {
+func runBuildWithAgent(ctx context.Context, cfg *config.Config, issueNum string) error {
 	// Get full model name from CVX_MODEL env var (already set to full API name)
 	modelFullName := os.Getenv("CVX_MODEL")
 
@@ -724,7 +473,7 @@ func runBuildWithAgent(cfg *config.Config, issueNum string) error {
 	}
 
 	// 4. Call agent with spinner
-	cvOut, letterOut, err := callAgentWithSpinner(modelFullName, issueBody, cv, letter, schemaPath)
+	cvOut, letterOut, err := callAgentWithSpinner(ctx, modelFullName, issueBody, cv, letter, schemaPath)
 	if err != nil {
 		return err
 	}
