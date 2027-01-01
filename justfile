@@ -1,52 +1,51 @@
+# Recipes live in .just/<module>.just; the root holds what spans modules, plus aliases.
+import '.just/shared.just'
 
-# Default recipe (shows help)
-default:
-    @just --list
+set default-list
 
-# print out tree
-tree:
-    tree -a -L 4 -I ".venv|__pycache__|.git"
+# the Go CLI: test, cover, fix
+mod go '.just/go.just'
+# the Python agent: test, cover, live
+mod agent '.just/agent.just'
+# every check: hooks, lint, vulnerabilities, tests
+mod ci '.just/ci.just'
 
+alias prek := ci::prek
+alias lint := ci::lint
+alias fix := go::fix
+alias test-go := go::test
+alias test-python := agent::test
 alias t := test
-# Run all tests (Go + Python)
-test: test-go test-python
-    @echo "✅ All tests passed!"
 
-# Run Go tests
-test-go:
-    @echo "🧪 Running Go tests..."
-    go test ./cmd/... -v
+# Run all tests (Go + Python), offline
+test: go::test agent::test
 
-# Run Python tests (unit + integration)
-test-python:
-    @echo "🐍 Running Python tests..."
-    cd agent && uv run pytest -v
+# Run all tests with coverage reports
+test-coverage: go::cover agent::cover
 
-# Run tests with coverage
-test-coverage:
-    @echo "📊 Running tests with coverage..."
-    go test ./cmd/... -coverprofile=coverage.out
-    go tool cover -html=coverage.out -o coverage.html
-    cd agent && pytest --cov=cvx_agent --cov-report=html
-    @echo "✅ Coverage reports generated:"
-    @echo "  - Go: coverage.html"
-    @echo "  - Python: agent/htmlcov/index.html"
+# Build and install the CLI to ~/.local/bin
+#
+# The cache holds the agent extracted from the previous binary, so it goes too.
+[doc("Build and install the CLI to ~/.local/bin")]
+build: && (_ok "Installed to ~/.local/bin/cvx")
+    rm -rf ~/.cache/cvx/agent
+    mkdir -p ~/.local/bin
+    go build -o ~/.local/bin/cvx .
 
-# Build and install
-build:
-    make
-
-# Clean build artifacts
-clean:
+# Clean test and coverage artifacts
+clean: && (_ok "Cleaned")
     rm -rf coverage.out coverage.html
-    rm -rf agent/htmlcov agent/.coverage
-    rm -rf agent/.pytest_cache
+    rm -rf agent/htmlcov agent/.coverage agent/.pytest_cache
     rm -f agent/test_input.json agent/output.json
 
+# Build the docs into site/
+docs:
+    uv run zensical build
+
+# Serve the docs locally
 serve-docs:
-    @echo "🚀 Serving docs..."
-    uv run mkdocs serve
+    uv run zensical serve
 
-
-prek:
-    prek run --all-files
+# Print the file tree
+tree:
+    tree -a -L 4 -I ".venv|__pycache__|.git"

@@ -2,8 +2,9 @@
 
 ## Dev Environment
 
-1. Run `make` to build and install the cli.
-2. Install [`prek`](https://prek.j178.dev/) via `uv tool install prek`. Then, run `prek run --all-files` to ensure linting passes.
+1. Install Go 1.27.5 or newer, [`just`](https://just.systems/) 1.60 or newer, [`uv`](https://docs.astral.sh/uv/), `golangci-lint` 2.16 or newer and `govulncheck`.
+2. Run `just build` to build and install the cli.
+3. Install [`prek`](https://prek.j178.dev/) via `uv tool install prek`. Then, run `just ci` to run every check: hooks, lint, vulnerability scan and tests.
 
 ## Pull Requests
 
@@ -32,8 +33,8 @@ To list your most recent Claude Code session IDs and limit the output to the fir
 ls -t ~/.claude/projects/**/*.jsonl | head -n 5 | xargs -n 1 basename -s .jsonl
 ```
 
-# To test lint job in ci.yaml locally
+# To test the lint job in lint.yml locally
 
 ```
-golangci-lint run
+just lint
 ```

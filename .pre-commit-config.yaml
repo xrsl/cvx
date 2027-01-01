@@ -19,15 +19,20 @@ repos:
       files: \.(tex|md)$
 
 - repo: https://github.com/golangci/golangci-lint
-  rev: v2.4.0
+  rev: v2.16.0
   hooks:
     - id: golangci-lint
+
+- repo: https://github.com/instrumentl/pre-commit-just
+  rev: v0.1
+  hooks:
+    - id: format-justfile
 
 - repo: local
   hooks:
     - id: go-mod-tidy
       name: go mod tidy
-      entry: bash -c 'go mod tidy && git diff --exit-code go.mod go.sum'
+      entry: go mod tidy -diff
       language: system
       files: \.go$
       pass_filenames: false
