@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 from pydantic_ai import Agent
 from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.models.openai import OpenAIModel
+from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.groq import GroqModel
 
@@ -60,7 +60,7 @@ def get_model(model_name: str):
         return AnthropicModel(model_name)
 
     # Default to OpenAI (works with any OpenAI-compatible API)
-    return OpenAIModel(model_name)
+    return OpenAIChatModel(model_name)
 
 
 def run_with_fallback(action_fn, max_retries: int = 2) -> Any:

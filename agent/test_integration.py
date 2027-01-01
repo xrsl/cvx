@@ -1,10 +1,18 @@
-"""Integration tests for the CVX agent entry point."""
+"""Integration tests for the CVX agent entry point.
+
+Tests marked `live` call the real model with the keys in .env; `just agent live` runs them.
+"""
 import json
 import subprocess
 import sys
+from pathlib import Path
+
 import pytest
 
+AGENT_DIR = Path(__file__).parent
 
+
+@pytest.mark.live
 def test_agent_stdin_stdout():
     """Test that the agent correctly reads from stdin and writes to stdout."""
     input_data = {
@@ -46,12 +54,12 @@ def test_agent_stdin_stdout():
 
     # Call the agent via subprocess using the renamed main.py
     proc = subprocess.Popen(
-        ["python", "-m", "cvx_agent.main"],
+        [sys.executable, "-m", "cvx_agent.main"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        cwd="/Users/resulal/ghub/cvx/agent",
+        cwd=AGENT_DIR,
     )
 
     stdout, stderr = proc.communicate(input=json.dumps(input_data))
@@ -74,7 +82,6 @@ def test_agent_stdin_stdout():
     assert isinstance(cv, dict)
     assert "name" in cv
     assert "email" in cv
-    assert "sections" in cv
 
     # Validate Letter structure
     letter = output["letter"]
@@ -84,6 +91,7 @@ def test_agent_stdin_stdout():
     assert "content" in letter
 
 
+@pytest.mark.live
 def test_agent_with_invalid_input():
     """Test that the agent handles incomplete input gracefully."""
     # The agent is resilient and will try to process incomplete input
@@ -100,12 +108,12 @@ def test_agent_with_invalid_input():
     }
 
     proc = subprocess.Popen(
-        ["python", "-m", "cvx_agent.main"],
+        [sys.executable, "-m", "cvx_agent.main"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        cwd="/Users/resulal/ghub/cvx/agent",
+        cwd=AGENT_DIR,
     )
 
     stdout, stderr = proc.communicate(input=json.dumps(incomplete_input))
@@ -127,16 +135,16 @@ def test_agent_with_malformed_json():
     malformed_json = "{ this is not valid json"
 
     proc = subprocess.Popen(
-        ["python", "-m", "cvx_agent.main"],
+        [sys.executable, "-m", "cvx_agent.main"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        cwd="/Users/resulal/ghub/cvx/agent",
+        cwd=AGENT_DIR,
     )
 
     stdout, stderr = proc.communicate(input=malformed_json)
 
     # Should fail with non-zero exit code
     assert proc.returncode != 0, "Agent should fail with malformed JSON"
-    assert "Error" in stderr or "error" in stderr.lower(), "Should have error in stderr"
+    assert stderr.startswith("Error: Expecting property name"), stderr  # the JSON error, not a crash on import

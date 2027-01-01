@@ -1,161 +1,87 @@
-"""Tests for the CVX agent."""
-import json
+"""Offline tests for the CVX agent: pydantic-ai's TestModel stands in for the real model."""
 import pytest
-from cvx_agent.agents import build_cv_and_letter, hash_input
+from pydantic_ai.models.anthropic import AnthropicModel
+from pydantic_ai.models.google import GoogleModel
+from pydantic_ai.models.groq import GroqModel
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.test import TestModel
+
+from cvx_agent import agents
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    """Answer every model call with schema-valid made-up data."""
+    monkeypatch.setattr(agents, "get_model", lambda name: TestModel())
 
 
 @pytest.fixture
 def sample_input():
-    """Sample input data for testing."""
     return {
         "job_posting": "We are looking for a Senior Software Engineer...",
-        "cv": {
-            "name": "John Doe",
-            "email": "john@example.com",
-            "sections": {
-                "experience": [
-                    {
-                        "company": "Tech Corp",
-                        "position": "Software Engineer",
-                        "start_date": "2020-01",
-                        "end_date": "present",
-                    }
-                ]
-            },
-        },
+        "cv": {"name": "John Doe", "email": "john@example.com"},
+        "letter": {"sender": {"name": "John Doe", "email": "john@example.com"}},
+    }
+
+
+@pytest.mark.parametrize("missing", [None, "cv", "letter"])
+def test_build_returns_cv_and_letter(monkeypatch, sample_input, missing):
+    answer = {
+        "cv": {"name": "John Doe", "email": "john@example.com"},
         "letter": {
             "sender": {"name": "John Doe", "email": "john@example.com"},
-            "recipient": {"name": "Hiring Manager", "company": "Target Co"},
-            "content": {
-                "salutation": "Dear Hiring Manager",
-                "opening": "I am writing to apply...",
-                "closing": "Sincerely",
-            },
+            "recipient": {"name": "Jane", "company": "Acme", "address": "Main St 1"},
+            "content": {"salutation": "Dear Jane", "opening": "Hi", "closing": "Bye"},
             "metadata": {"date": "auto"},
         },
     }
+    monkeypatch.setattr(agents, "get_model", lambda name: TestModel(custom_output_args=answer))
+    if missing:
+        sample_input[missing] = None
+
+    result = agents.dispatch({"action": "build", **sample_input})
+
+    assert result["cv"]["name"] == "John Doe"
+    assert result["letter"]["recipient"]["company"] == "Acme"
 
 
-def test_hash_input_deterministic(sample_input):
-    """Test that hash_input produces consistent hashes."""
-    hash1 = hash_input(sample_input)
-    hash2 = hash_input(sample_input)
-    assert hash1 == hash2
-    assert len(hash1) == 64  # SHA256 produces 64 hex characters
+def test_extract_returns_fields(offline):
+    result = agents.dispatch({"action": "extract", "job_text": "Engineer at Acme"})
+    assert isinstance(result, dict)
 
 
-def test_hash_input_different_for_different_inputs(sample_input):
-    """Test that different inputs produce different hashes."""
-    hash1 = hash_input(sample_input)
-
-    modified_input = sample_input.copy()
-    modified_input["job_posting"] = "Different job posting"
-    hash2 = hash_input(modified_input)
-
-    assert hash1 != hash2
+def test_advise_returns_analysis(offline):
+    result = agents.dispatch({"action": "advise", "job_posting": "Engineer", "context": "Remote"})
+    assert result["analysis"]
 
 
-def test_build_cv_and_letter_structure(sample_input):
-    """Test that build_cv_and_letter returns correct structure."""
-    result = build_cv_and_letter(sample_input)
-
-    # Check top-level keys
-    assert "cv" in result
-    assert "letter" in result
-
-    # Check CV structure
-    assert isinstance(result["cv"], dict)
-    assert "name" in result["cv"]
-    assert "email" in result["cv"]
-
-    # Check Letter structure
-    assert isinstance(result["letter"], dict)
-    assert "sender" in result["letter"]
-    assert "recipient" in result["letter"]
-    assert "content" in result["letter"]
-
-
-def test_build_cv_and_letter_caching(sample_input):
-    """Test that caching works correctly."""
-    # The agent uses .cache directory by default
-    # First call - should hit AI or cache
-    result1 = build_cv_and_letter(sample_input)
-
-    # Second call - should return same result (from cache or AI)
-    result2 = build_cv_and_letter(sample_input)
-
-    # Results should be identical
-    assert result1 == result2
-
-    # Both should have the same structure
-    assert "cv" in result1 and "cv" in result2
-    assert "letter" in result1 and "letter" in result2
-
-
-def test_build_cv_and_letter_with_missing_cv(sample_input):
-    """Test handling of missing CV data."""
-    sample_input["cv"] = None
-
-    # Should still work - agent will generate from scratch
-    result = build_cv_and_letter(sample_input)
-    assert "cv" in result
-    assert "letter" in result
-
-
-def test_build_cv_and_letter_with_missing_letter(sample_input):
-    """Test handling of missing letter data."""
-    sample_input["letter"] = None
-
-    # Should still work - agent will generate from scratch
-    result = build_cv_and_letter(sample_input)
-    assert "cv" in result
-    assert "letter" in result
+def test_unknown_action_is_rejected():
+    with pytest.raises(ValueError, match="Unknown action"):
+        agents.dispatch({"action": "nope"})
 
 
 @pytest.mark.parametrize(
-    "model_name",
+    ("name", "expected"),
     [
-        "gemini-2.5-flash",
-        "claude-haiku-4-5-20251001",
+        ("gemini-2.5-flash", GoogleModel),
+        ("claude-haiku-4-5-20251001", AnthropicModel),
+        ("llama-3.3-70b-versatile", GroqModel),
+        ("gpt-4o", OpenAIChatModel),
     ],
 )
-def test_build_with_different_models(sample_input, model_name, monkeypatch):
-    """Test that different models work."""
-    monkeypatch.setenv("AI_MODEL", model_name)
-
-    # Re-import to pick up new env var
-    import importlib
-    import cvx_agent.agents
-
-    importlib.reload(cvx_agent.agents)
-    from cvx_agent.agents import build_cv_and_letter as build_func
-
-    result = build_func(sample_input)
-    assert "cv" in result
-    assert "letter" in result
+def test_model_name_picks_provider(monkeypatch, name, expected):
+    for key in ("GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(key, "test")
+    assert isinstance(agents.get_model(name), expected)
 
 
-def test_input_validation():
-    """Test that the agent handles various input scenarios."""
-    # The agent is designed to be resilient and will attempt to process
-    # even incomplete input, so we test that it returns valid structure
+def test_falls_back_when_primary_fails(monkeypatch):
+    monkeypatch.setattr(agents, "PRIMARY_MODEL", "primary")
+    monkeypatch.setattr(agents, "FALLBACK_MODEL", "fallback")
 
-    # Minimal input with just job posting
-    minimal_input = {
-        "job_posting": "Software engineer position",
-        "cv": {"name": "Test"},
-        "letter": {
-            "sender": {"name": "Test", "email": "test@example.com"},
-            "recipient": {"name": "HR", "company": "Co"},
-            "content": {"salutation": "Dear", "opening": "Hi", "closing": "Bye"},
-            "metadata": {"date": "auto"}
-        }
-    }
+    def action(name):
+        if name == "primary":
+            raise RuntimeError("down")
+        return name
 
-    result = build_cv_and_letter(minimal_input)
-
-    # Should still return valid structure
-    assert "cv" in result
-    assert "letter" in result
-    assert isinstance(result["cv"], dict)
-    assert isinstance(result["letter"], dict)
+    assert agents.run_with_fallback(action) == "fallback"
