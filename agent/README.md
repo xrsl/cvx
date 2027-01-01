@@ -14,13 +14,13 @@ Supported `action` values:
 
 ## Environment variables
 
-| Variable              | Default         | Description                                             |
-| --------------------- | --------------- | ------------------------------------------------------- |
-| `CVX_MODEL`           | `gemini-helium` | Primary model name or `provider:model` identifier       |
-| `CVX_FALLBACK_MODEL`  | unset           | Optional fallback model used only on transient failures |
-| `CVX_MAX_RETRIES`     | `2`             | Attempts per model on transient errors                  |
-| `CVX_REQUEST_TIMEOUT` | `120`           | Per-request timeout in seconds                          |
-| `CVX_LOG_LEVEL`       | `WARNING`       | Python log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`)  |
+| Variable              | Default         | Description                                                            |
+| --------------------- | --------------- | ---------------------------------------------------------------------- |
+| `CVX_MODEL`           | `gemini-helium` | Primary model name or `provider:model` identifier                      |
+| `CVX_FALLBACK_MODEL`  | unset           | Optional fallback model used on transient failures or malformed output |
+| `CVX_MAX_RETRIES`     | `2`             | Attempts per model on transient errors or malformed output             |
+| `CVX_REQUEST_TIMEOUT` | `120`           | Per-request timeout in seconds                                         |
+| `CVX_LOG_LEVEL`       | `WARNING`       | Python log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`)                 |
 
 ## Development
 

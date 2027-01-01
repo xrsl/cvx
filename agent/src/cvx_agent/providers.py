@@ -9,7 +9,12 @@ import time
 from collections.abc import Callable
 from typing import TextIO
 
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UserError
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelHTTPError,
+    UnexpectedModelBehavior,
+    UserError,
+)
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
@@ -81,7 +86,10 @@ def is_transient_error(error: Exception) -> bool:
     """Return True if retrying or failing over may succeed for `error`."""
     if isinstance(error, ModelHTTPError):
         return error.status_code in _TRANSIENT_HTTP_STATUS_CODES or error.status_code >= 500
-    return isinstance(error, (ModelAPIError, TimeoutError, ConnectionError))
+    # UnexpectedModelBehavior: malformed output, which another try or model may get right.
+    return isinstance(
+        error, (ModelAPIError, UnexpectedModelBehavior, TimeoutError, ConnectionError)
+    )
 
 
 def _compute_retry_delay(attempt: int, error: Exception, base_delay: float) -> float:

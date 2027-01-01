@@ -39,7 +39,7 @@ Triggered whenever `-m <model>` is set:
    - `extract` (`cvx add`): returns a dynamic field map matching the job-ad schema prompt.
    - `fit` (`cvx fit`): returns `{"analysis": "..."}`.
    - `build` (`cvx build`): validates output against the project's JSON Schema (passed in-memory as `output_schema`) or the built-in Pydantic `Model`, and returns `{"cv": {...}, "letter": {...}}`.
-5. `agent/src/cvx_agent/providers.py` routes models by explicit `provider:model` syntax or model family (`OpenAIResponsesModel`, `GoogleModel`, `AnthropicModel`) with request timeouts and bounded exponential backoff on transient errors. Wrong model names, validation errors, or missing keys fail immediately. It switches to another model only if `CVX_FALLBACK_MODEL` is set, and `cvx` then says so.
+5. `agent/src/cvx_agent/providers.py` routes models by explicit `provider:model` syntax or model family (`OpenAIResponsesModel`, `GoogleModel`, `AnthropicModel`) with request timeouts and bounded exponential backoff on transient errors and malformed model output. Wrong model names, invalid requests, or missing keys fail immediately. It switches to another model only if `CVX_FALLBACK_MODEL` is set, and `cvx` then says so.
 6. On `build`, Go strips `nil` values, marshals back to TOML or YAML based on the source extension, prepends the editor schema directive, and runs `tombi format` for TOML files when available.
 
 ## Schema Validation

@@ -5,7 +5,12 @@ from __future__ import annotations
 import io
 
 import pytest
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UserError
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelHTTPError,
+    UnexpectedModelBehavior,
+    UserError,
+)
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -64,6 +69,7 @@ def test_resolve_model_rejects_unknown_or_empty(bad_name: str) -> None:
         (ModelAPIError("m", "connection reset"), True),
         (TimeoutError("timed out"), True),
         (ConnectionError("dropped"), True),
+        (UnexpectedModelBehavior("malformed output"), True),
         (UserError("missing key"), False),
         (ValueError("bug"), False),
     ],
@@ -107,16 +113,18 @@ def _run_scenario(
     return result, asked, delays, notices.getvalue()
 
 
-def test_uses_fallback_only_when_set() -> None:
-    overloaded = ModelHTTPError(529, "primary")
-
-    result, asked, delays, notice = _run_scenario(overloaded, None)
+@pytest.mark.parametrize(
+    "error",
+    [ModelHTTPError(529, "primary"), UnexpectedModelBehavior("malformed output")],
+)
+def test_uses_fallback_only_when_set(error: Exception) -> None:
+    result, asked, delays, notice = _run_scenario(error, None)
     assert result.startswith("primary failed: ")
     assert asked == ["primary", "primary"]
     assert len(delays) == 1
     assert "cvx: " not in notice
 
-    result, asked, delays, notice = _run_scenario(overloaded, "fallback")
+    result, asked, delays, notice = _run_scenario(error, "fallback")
     assert result == "fallback"
     assert asked == ["primary", "primary", "fallback"]
     assert len(delays) == 1

@@ -78,16 +78,16 @@ When you pass `-m <model>`, `cvx` resolves short family aliases to the latest AP
 
 ## Environment Variables
 
-| Variable                   | Purpose                                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`        | Anthropic API key for BYOK Claude models                                                            |
-| `GEMINI_API_KEY`           | Google API key for BYOK Gemini models                                                               |
-| `OPENAI_API_KEY`           | OpenAI API key for BYOK GPT models                                                                  |
-| `CVX_FALLBACK_MODEL`       | BYOK model to switch to, with a notice, when the chosen one is down or rate-limited (default: none) |
-| `CVX_MAX_RETRIES`          | Attempts per BYOK model (default: 2)                                                                |
-| `CVX_REQUEST_TIMEOUT`      | Seconds before a BYOK request times out (default: 120)                                              |
-| `CVX_NO_COLOR`, `NO_COLOR` | Disable ANSI colors when non-empty                                                                  |
-| `CVX_DEBUG`                | Print the raw agent output in `cvx fit` when non-empty                                              |
+| Variable                   | Purpose                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`        | Anthropic API key for BYOK Claude models                                                                                      |
+| `GEMINI_API_KEY`           | Google API key for BYOK Gemini models                                                                                         |
+| `OPENAI_API_KEY`           | OpenAI API key for BYOK GPT models                                                                                            |
+| `CVX_FALLBACK_MODEL`       | BYOK model to switch to, with a notice, when the chosen one is down, rate-limited or returns malformed output (default: none) |
+| `CVX_MAX_RETRIES`          | Attempts per BYOK model (default: 2)                                                                                          |
+| `CVX_REQUEST_TIMEOUT`      | Seconds before a BYOK request times out (default: 120)                                                                        |
+| `CVX_NO_COLOR`, `NO_COLOR` | Disable ANSI colors when non-empty                                                                                            |
+| `CVX_DEBUG`                | Print the raw agent output in `cvx fit` when non-empty                                                                        |
 
 ### `.env` Lookup Order
 

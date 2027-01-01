@@ -20,7 +20,7 @@ Releases up to v0.5.0 are described on the [releases page](https://github.com/xr
 - **Antigravity CLI (`agy`) replaces Gemini CLI.** `default = "gemini"` in `cvx.toml` now means `agy`. Saved Gemini sessions cannot be resumed; delete their files in `.cvx/sessions/`.
 - **Short model names no longer carry a version** and follow the latest model: `sonnet`, `opus`, `fable`, `haiku`, `helium`, `neon`, `carbon`, `astra`, `sol`, `luna`. The old ones (`sonnet-4`, `flash-2-5`, …) are gone; full API names still work.
 - **`cvx view`** shows the PDF in the terminal when `tdf` is installed, otherwise in the system viewer.
-- **No silent fallback to Gemini.** A failed `-m` call ends in an error, at once for a wrong model name or a missing key. Set `CVX_FALLBACK_MODEL` to switch models instead; `cvx` then says so.
+- **No silent fallback to Gemini.** A failed `-m` call ends in an error, at once for a wrong model name or a missing key. Set `CVX_FALLBACK_MODEL` to switch models instead, also when the model returns malformed output; `cvx` then says so.
 - `CVX_DEBUG` replaces `DEBUG`, which other tools also read; `NO_COLOR` now works like `CVX_NO_COLOR`.
 - Sessions are kept per agent, so switching agents starts a new one and switching back resumes the old.
 - In a linked `git worktree`, `cvx` uses the main checkout's `.cvx/`, so project status, sessions, reports and custom prompts work there.
