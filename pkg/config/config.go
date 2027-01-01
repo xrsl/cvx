@@ -54,16 +54,6 @@ type Config struct {
 	Letter LetterConfig `toml:"letter" mapstructure:"letter"`
 }
 
-func (c *Config) AgentCLI() string {
-	if c.Agent.Default == "gemini" || strings.HasPrefix(c.Agent.Default, "gemini:") {
-		return "gemini"
-	}
-	if c.Agent.Default == "claude" || strings.HasPrefix(c.Agent.Default, "claude:") {
-		return "claude"
-	}
-	return "claude"
-}
-
 func (c *Config) ProjectOwner() string {
 	parts := strings.Split(c.GitHub.Project, "/")
 	if len(parts) == 2 {
@@ -103,7 +93,7 @@ type ProjectCache struct {
 
 var (
 	configFile = "cvx.toml"
-	cacheFile  = ".cvx/cache.yaml"
+	cacheFile  = filepath.Join(utils.CvxDir(), "cache.yaml")
 	v          *viper.Viper
 )
 
@@ -125,6 +115,10 @@ func Load() (*Config, error) {
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
+	}
+	// Antigravity CLI replaced Gemini CLI; the old model names do not carry over.
+	if cfg.Agent.Default == "gemini" || strings.HasPrefix(cfg.Agent.Default, "gemini:") {
+		cfg.Agent.Default = "agy"
 	}
 	if cfg.Agent.Default != "" && !ai.IsAgentCLI(cfg.Agent.Default) {
 		return nil, fmt.Errorf("invalid agent '%s'. Only CLI agents allowed", cfg.Agent.Default)

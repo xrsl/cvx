@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/xrsl/cvx/pkg/project"
 	"github.com/xrsl/cvx/pkg/schema"
 	"github.com/xrsl/cvx/pkg/style"
+	"github.com/xrsl/cvx/pkg/utils"
 )
 
 var (
@@ -42,14 +44,15 @@ Use --body to read job posting from a file instead of fetching URL.
 Use --from-json to create issues from exported job CLI JSON.
 
 Two modes (like cvx build):
-  1. CLI agent (default): Uses claude/gemini CLI tools
+  1. CLI agent (default): Uses claude/agy/codex CLI tools
   2. API mode (-m flag): Direct API access with specified model
 
 Examples:
   cvx add https://company.com/job                 # CLI agent (default)
-  cvx add https://company.com/job -m sonnet-4     # Claude API
-  cvx add https://company.com/job -m flash-2-5    # Gemini API
-  cvx add https://company.com/job -a gemini       # Gemini CLI agent
+  cvx add https://company.com/job -m sonnet       # Claude API
+  cvx add https://company.com/job -m helium       # Gemini API
+  cvx add https://company.com/job -a agy          # Antigravity CLI agent
+  cvx add https://company.com/job -a codex        # Codex CLI agent
   cvx add https://company.com/job --body          # Read from .cvx/body.md
   cvx add https://company.com/job --dry-run       # Extract only
   cvx add --from-json job.json                    # Create issues from job export`,
@@ -119,8 +122,8 @@ func runAdd(cmd *cobra.Command, args []string) error {
 	var data map[string]any
 	if modelFlag != "" {
 		// Agent mode (API)
-		if err := os.Setenv("AI_MODEL", modelFlag); err != nil {
-			return fmt.Errorf("failed to set AI_MODEL: %w", err)
+		if err := setAgentModel(modelFlag); err != nil {
+			return err
 		}
 		log("Extracting with agent (%s)...", modelFlag)
 		data, err = extractWithAgent(sch, url, jobText)
@@ -240,15 +243,15 @@ func resolveAddRepo(cfg *config.Config) (string, error) {
 
 func resolveAddCLIAgent(cfg *config.Config) (string, error) {
 	if agentFlag != "" {
-		if !ai.IsCLIAgentSupported(agentFlag) {
-			return "", fmt.Errorf("unsupported CLI agent: %s (supported: claude, gemini). Use -m for API access", agentFlag)
+		if !ai.IsAgentSupported(agentFlag) {
+			return "", fmt.Errorf("unsupported CLI agent: %s (supported: claude, agy, codex). Use -m for API access", agentFlag)
 		}
 		return agentFlag, nil
 	}
 	if cfg.Agent.Default != "" {
 		return cfg.Agent.Default, nil
 	}
-	return "", fmt.Errorf("no CLI agent configured. Run: cvx init")
+	return "", fmt.Errorf("no CLI agent configured. Run: cvx init, or use -m for API access")
 }
 
 func resolveAddSchema(cfg *config.Config) (*schema.Schema, error) {
@@ -270,7 +273,7 @@ func resolveAddBodyPath(cmd *cobra.Command) string {
 		return ""
 	}
 	if addBodyFlag == "" {
-		return ".cvx/body.md"
+		return filepath.Join(utils.CvxDir(), "body.md")
 	}
 	return addBodyFlag
 }
@@ -376,7 +379,7 @@ func extractWithAgent(sch *schema.Schema, url, jobText string) (map[string]any, 
 	return data, nil
 }
 
-// extractWithCLI uses CLI agents (claude/gemini CLI) for extraction
+// extractWithCLI uses CLI agents (claude/agy/codex CLI) for extraction
 func extractWithCLI(ctx context.Context, agent string, sch *schema.Schema, url, jobText string) (map[string]any, error) {
 	client, err := ai.NewClient(agent)
 	if err != nil {

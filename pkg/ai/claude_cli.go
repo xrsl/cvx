@@ -7,7 +7,7 @@ import (
 
 // ClaudeCLI implements Client using the claude CLI
 type ClaudeCLI struct {
-	model string // e.g., "sonnet-4.5", "opus-4"
+	model string // e.g., "sonnet", "opus"
 }
 
 // NewClaudeCLI creates a Claude CLI client

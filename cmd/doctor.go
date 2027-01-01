@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/xrsl/cvx/pkg/ai"
 	"github.com/xrsl/cvx/pkg/config"
 	"github.com/xrsl/cvx/pkg/style"
 )
@@ -29,21 +30,21 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 	cfg, configOK := checkConfigFiles()
 	_ = checkGitHub(cfg)
 	checkPythonDeps()
-	checkAgentCLI(cfg)
+	hasAgentCLI := checkAgentCLI(cfg)
+	checkPDFViewer()
 
 	fmt.Println()
 	hasAPIKeys := checkAPICredentials()
 	fmt.Println()
 
-	if configOK && hasAPIKeys {
-		fmt.Printf("%s Setup OK\n", style.C(style.Green, "✓"))
-		return nil
-	}
-
 	if !configOK {
 		return fmt.Errorf("setup issues detected")
 	}
+	if !hasAgentCLI && !hasAPIKeys {
+		return fmt.Errorf("no AI access: install a CLI agent (claude, agy or codex) or set an API key")
+	}
 
+	fmt.Printf("%s Setup OK\n", style.C(style.Green, "✓"))
 	return nil
 }
 
@@ -151,26 +152,31 @@ func checkPythonDeps() {
 	}
 }
 
-func checkAgentCLI(cfg *config.Config) {
+// checkAgentCLI reports whether the configured CLI agent is installed
+func checkAgentCLI(cfg *config.Config) bool {
 	if cfg == nil || cfg.Agent.Default == "" {
-		return
+		return false
 	}
 
-	cmdName := ""
-	if strings.HasPrefix(cfg.Agent.Default, "claude") {
-		cmdName = "claude"
-	} else if strings.HasPrefix(cfg.Agent.Default, "gemini") {
-		cmdName = "gemini"
+	if !ai.IsAgentCLI(cfg.Agent.Default) {
+		return false
 	}
-
-	if cmdName == "" {
-		return
-	}
+	cmdName, _, _ := strings.Cut(cfg.Agent.Default, ":")
 
 	if _, err := exec.LookPath(cmdName); err != nil {
 		fmt.Printf("%s %s CLI not found (for interactive mode)\n", style.C(style.Yellow, "⚠"), cmdName)
+		return false
+	}
+	fmt.Printf("%s %s CLI available\n", style.C(style.Green, "✓"), cmdName)
+	return true
+}
+
+func checkPDFViewer() {
+	if _, err := exec.LookPath("tdf"); err != nil {
+		fmt.Printf("%s tdf not installed (optional: shows PDFs in the terminal)\n", style.C(style.Yellow, "○"))
+		fmt.Printf("  Install: mise use -g \"cargo:https://github.com/itsjunetime/tdf@tag:v0.5.0\" (needs Rust)\n")
 	} else {
-		fmt.Printf("%s %s CLI available\n", style.C(style.Green, "✓"), cmdName)
+		fmt.Printf("%s tdf installed\n", style.C(style.Green, "✓"))
 	}
 }
 
@@ -179,9 +185,9 @@ func checkAPICredentials() bool {
 
 	hasAnthropicKey := checkEnvVar("ANTHROPIC_API_KEY", "required for Claude")
 	hasGeminiKey := checkEnvVar("GEMINI_API_KEY", "required for Gemini")
-	checkEnvVar("OPENAI_API_KEY", "optional, for GPT models")
+	hasOpenAIKey := checkEnvVar("OPENAI_API_KEY", "required for OpenAI")
 
-	return hasAnthropicKey || hasGeminiKey
+	return hasAnthropicKey || hasGeminiKey || hasOpenAIKey
 }
 
 func checkEnvVar(envVar, description string) bool {

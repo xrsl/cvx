@@ -29,8 +29,8 @@ const (
 var NoColor = false
 
 func init() {
-	// Disable colors if CVX_NO_COLOR env is set
-	if os.Getenv("CVX_NO_COLOR") != "" {
+	// NO_COLOR is the cross-tool convention: https://no-color.org
+	if os.Getenv("CVX_NO_COLOR") != "" || os.Getenv("NO_COLOR") != "" {
 		NoColor = true
 	}
 	// Check if stdout is a TTY
@@ -59,7 +59,7 @@ func B(text string) string {
 
 // Success formats a success message
 func Success(label string) string {
-	return C(Green, label+":") + Reset + " "
+	return C(Green, label+":") + " "
 }
 
 // SetupHelp configures Typer-style help templates for a Cobra command

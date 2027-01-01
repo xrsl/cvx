@@ -31,6 +31,9 @@ that were submitted with the application.
 By default, opens the combined PDF (CV + letter) if available,
 otherwise falls back to CV only.
 
+Shows the PDF in the terminal with tdf if it is installed, otherwise
+opens it with the system viewer.
+
 Examples:
   cvx view 42              # Open combined or CV
   cvx view 42 -l           # Open cover letter
@@ -148,10 +151,8 @@ func runView(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error writing PDF: %w", err)
 	}
 
-	// Open with agy
-	openCmd := exec.Command("agy", tmpPath)
-	if err := openCmd.Run(); err != nil {
-		return fmt.Errorf("error opening PDF: %w", err)
+	if err := openPDF(tmpPath); err != nil {
+		return err
 	}
 
 	// Print formatted message
@@ -167,4 +168,20 @@ func runView(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// openPDF shows a PDF in the terminal with tdf, else in the system viewer
+func openPDF(path string) error {
+	for _, viewer := range []string{"tdf", "open", "xdg-open"} {
+		if _, err := exec.LookPath(viewer); err != nil {
+			continue
+		}
+		cmd := exec.Command(viewer, path)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("error opening PDF with %s: %w", viewer, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("no PDF viewer found (tdf, open or xdg-open); the PDF is at %s", path)
 }

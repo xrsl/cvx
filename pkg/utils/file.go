@@ -3,6 +3,7 @@ package utils
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func ReadFile(path string) (string, error) {
@@ -29,9 +30,32 @@ func FileExists(path string) bool {
 	return !info.IsDir()
 }
 
+// MainCheckout returns the main checkout's root when the current directory is the root of a
+// linked git worktree, otherwise "". There, .git is a file, not a directory:
+// "gitdir: <main>/.git/worktrees/<name>".
+func MainCheckout() string {
+	content, err := os.ReadFile(".git")
+	if err != nil {
+		return ""
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir: ")
+	worktrees := filepath.Dir(gitDir)
+	// A submodule has a .git file too, and a bare repository has no checkout
+	if !ok || filepath.Base(worktrees) != "worktrees" || filepath.Base(filepath.Dir(worktrees)) != ".git" {
+		return ""
+	}
+	return filepath.Dir(filepath.Dir(worktrees))
+}
+
+// CvxDir returns the .cvx directory. Git ignores it, so a linked worktree has none
+// of its own and uses the main checkout's.
+func CvxDir() string {
+	return filepath.Join(MainCheckout(), ".cvx")
+}
+
 // EnsureCvxGitignore creates .cvx/.gitignore to keep .cvx/ out of git
 func EnsureCvxGitignore() error {
-	gitignorePath := ".cvx/.gitignore"
+	gitignorePath := filepath.Join(CvxDir(), ".gitignore")
 
 	// Skip if already exists
 	if FileExists(gitignorePath) {
@@ -39,7 +63,7 @@ func EnsureCvxGitignore() error {
 	}
 
 	// Create .cvx directory if needed
-	if err := os.MkdirAll(".cvx", 0o755); err != nil {
+	if err := os.MkdirAll(CvxDir(), 0o755); err != nil {
 		return err
 	}
 

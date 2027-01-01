@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
+
+	"github.com/xrsl/cvx/pkg/ai"
+	"github.com/xrsl/cvx/pkg/style"
 )
 
 // callAgentGeneric calls the agent with an action and input data.
@@ -42,13 +46,6 @@ func callAgentGeneric(action string, input map[string]any, schemaPath string) (m
 	// Pass environment variables to subprocess (including API keys)
 	cmd.Env = os.Environ()
 
-	// Groq models use OpenAI-compatible API, so set OPENAI_API_KEY from GROQ_API_KEY if needed
-	if groqKey := os.Getenv("GROQ_API_KEY"); groqKey != "" {
-		if os.Getenv("OPENAI_API_KEY") == "" {
-			cmd.Env = append(cmd.Env, "OPENAI_API_KEY="+groqKey)
-		}
-	}
-
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -56,6 +53,7 @@ func callAgentGeneric(action string, input map[string]any, schemaPath string) (m
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("agent failed: %w\nstderr: %s", err, stderr.String())
 	}
+	printAgentNotices(stderr.String())
 
 	// Parse output JSON
 	var output map[string]any
@@ -64,6 +62,30 @@ func callAgentGeneric(action string, input map[string]any, schemaPath string) (m
 	}
 
 	return output, nil
+}
+
+// printAgentNotices shows what the agent wants the user to know, such as a switch to the
+// fallback model; the rest of its stderr is noise unless it fails.
+func printAgentNotices(stderr string) {
+	for line := range strings.Lines(stderr) {
+		if notice, ok := strings.CutPrefix(line, "cvx: "); ok {
+			fmt.Fprintf(os.Stderr, "\r\033[K%s %s", style.C(style.Yellow, "⚠"), notice)
+		}
+	}
+}
+
+// setAgentModel tells the agent which model to use, resolving short names like "sonnet",
+// also in CVX_FALLBACK_MODEL.
+func setAgentModel(name string) error {
+	if err := os.Setenv("CVX_MODEL", ai.GetModel(name)); err != nil {
+		return fmt.Errorf("failed to set CVX_MODEL: %w", err)
+	}
+	if fallback := os.Getenv("CVX_FALLBACK_MODEL"); fallback != "" {
+		if err := os.Setenv("CVX_FALLBACK_MODEL", ai.GetModel(fallback)); err != nil {
+			return fmt.Errorf("failed to set CVX_FALLBACK_MODEL: %w", err)
+		}
+	}
+	return nil
 }
 
 // callAgentExtract calls the agent to extract job posting fields.
@@ -76,8 +98,8 @@ func callAgentExtract(jobText, url, schemaPrompt string) (map[string]any, error)
 	return callAgentGeneric("extract", input, "")
 }
 
-// callAgentAdvise calls the agent to analyze job-CV match.
-func callAgentAdvise(jobPosting, cvContent, workflowPrompt, context string) (string, error) {
+// callAgentFit calls the agent to analyze job-CV match.
+func callAgentFit(jobPosting, cvContent, workflowPrompt, context string) (string, error) {
 	input := map[string]any{
 		"job_posting":     jobPosting,
 		"cv_content":      cvContent,
@@ -85,7 +107,7 @@ func callAgentAdvise(jobPosting, cvContent, workflowPrompt, context string) (str
 		"context":         context,
 	}
 
-	output, err := callAgentGeneric("advise", input, "")
+	output, err := callAgentGeneric("fit", input, "")
 	if err != nil {
 		return "", err
 	}

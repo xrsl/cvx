@@ -3,6 +3,7 @@ package workflow
 import (
 	_ "embed"
 	"os"
+	"path/filepath"
 
 	"github.com/xrsl/cvx/pkg/schema"
 	"github.com/xrsl/cvx/pkg/utils"
@@ -11,17 +12,19 @@ import (
 //go:embed defaults/add.md
 var DefaultAdd string
 
-//go:embed defaults/advise.md
-var DefaultAdvise string
+//go:embed defaults/fit.md
+var DefaultFit string
 
 //go:embed defaults/build.md
 var DefaultBuild string
 
-const (
-	DefaultSchemaPath = ".github/ISSUE_TEMPLATE/job-ad-schema.yaml"
-	AddPath           = ".cvx/workflows/add.md"
-	AdvisePath        = ".cvx/workflows/advise.md"
-	BuildPath         = ".cvx/workflows/build.md"
+const DefaultSchemaPath = ".github/ISSUE_TEMPLATE/job-ad-schema.yaml"
+
+var (
+	workflowsDir = filepath.Join(utils.CvxDir(), "workflows")
+	AddPath      = filepath.Join(workflowsDir, "add.md")
+	FitPath      = filepath.Join(workflowsDir, "fit.md")
+	BuildPath    = filepath.Join(workflowsDir, "build.md")
 )
 
 // Init creates .cvx/ directory structure with default workflow files.
@@ -37,7 +40,7 @@ func Init(schemaPath string) error {
 	}
 
 	// Create directories
-	dirs := []string{".cvx/workflows", ".cvx/sessions", ".cvx/matches", ".github/ISSUE_TEMPLATE"}
+	dirs := []string{workflowsDir, filepath.Join(utils.CvxDir(), "sessions"), filepath.Join(utils.CvxDir(), "matches"), ".github/ISSUE_TEMPLATE"}
 	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
@@ -58,9 +61,9 @@ func Init(schemaPath string) error {
 		}
 	}
 
-	// Create default advise.md if it doesn't exist
-	if _, err := os.Stat(AdvisePath); os.IsNotExist(err) {
-		if err := os.WriteFile(AdvisePath, []byte(DefaultAdvise), 0o644); err != nil {
+	// Create default fit.md if it doesn't exist
+	if _, err := os.Stat(FitPath); os.IsNotExist(err) {
+		if err := os.WriteFile(FitPath, []byte(DefaultFit), 0o644); err != nil {
 			return err
 		}
 	}
@@ -75,12 +78,12 @@ func Init(schemaPath string) error {
 	return nil
 }
 
-// LoadAdvise loads the advise workflow, falling back to embedded default
-func LoadAdvise() (string, error) {
-	content, err := os.ReadFile(AdvisePath)
+// LoadFit loads the fit workflow, falling back to embedded default
+func LoadFit() (string, error) {
+	content, err := os.ReadFile(FitPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return DefaultAdvise, nil
+			return DefaultFit, nil
 		}
 		return "", err
 	}
@@ -118,13 +121,13 @@ func ResetWorkflows() error {
 		return err
 	}
 
-	if err := os.MkdirAll(".cvx/workflows", 0o755); err != nil {
+	if err := os.MkdirAll(workflowsDir, 0o755); err != nil {
 		return err
 	}
 	if err := os.WriteFile(AddPath, []byte(DefaultAdd), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(AdvisePath, []byte(DefaultAdvise), 0o644); err != nil {
+	if err := os.WriteFile(FitPath, []byte(DefaultFit), 0o644); err != nil {
 		return err
 	}
 	if err := os.WriteFile(BuildPath, []byte(DefaultBuild), 0o644); err != nil {

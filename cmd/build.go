@@ -2,14 +2,16 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -27,38 +29,10 @@ import (
 // buildModelList generates a formatted list of supported models for help text
 func buildModelList() string {
 	// Collect model names and sort them for consistent output
-	type modelEntry struct {
-		short string
-		long  string
-	}
-	entries := make([]modelEntry, 0, len(ai.SupportedModelMap))
-	for short, model := range ai.SupportedModelMap {
-		entries = append(entries, modelEntry{short: short, long: model.APIName})
-	}
-
-	// Custom sort order: flash, pro, gpt, qwen, haiku, sonnet, opus
-	familyOrder := map[string]int{"flash": 0, "pro": 1, "gpt": 2, "qwen": 3, "haiku": 4, "sonnet": 5, "opus": 6}
-	getFamily := func(name string) string {
-		for family := range familyOrder {
-			if strings.HasPrefix(name, family) {
-				return family
-			}
-		}
-		return name
-	}
-
-	sort.Slice(entries, func(i, j int) bool {
-		famI, famJ := getFamily(entries[i].short), getFamily(entries[j].short)
-		if familyOrder[famI] != familyOrder[famJ] {
-			return familyOrder[famI] < familyOrder[famJ]
-		}
-		// Within same family, sort by name (version)
-		return entries[i].short < entries[j].short
-	})
-
 	var sb strings.Builder
-	for _, e := range entries {
-		fmt.Fprintf(&sb, "  %-12s → %s\n", e.short, e.long)
+	byProvider := func(a, b string) int { return cmp.Compare(ai.GetModel(a), ai.GetModel(b)) }
+	for _, short := range slices.SortedFunc(maps.Keys(ai.SupportedModelMap), byProvider) {
+		fmt.Fprintf(&sb, "  %-6s → %s\n", short, ai.GetModel(short))
 	}
 	return sb.String()
 }
@@ -69,16 +43,17 @@ var buildCmd = &cobra.Command{
 	Long: `Build tailored CV and cover letter for a job posting.
 
 Two build modes:
-  1. Interactive CLI (default): Real-time editing with auto-detected CLI tools
-  2. Agent Mode: Structured output with validation
+  1. Interactive CLI (default): Real-time editing with your CLI agent; needs a terminal
+  2. API mode (-m flag): Structured output with validation
 
 Examples:
   cvx build                      # Interactive mode (default)
   cvx build 42                   # Interactive for issue #42
   cvx build -c "focus on ML"     # Interactive with context
 
-  cvx build -m sonnet-4          # Agent mode
-  cvx build -m flash-2-5         # Agent mode with Gemini
+  cvx build -m sonnet            # Claude API
+  cvx build -m helium            # Gemini API
+  cvx build -m sol               # OpenAI API
 
 Supported models (short → full name):
 ` + buildModelList(),
@@ -121,23 +96,19 @@ func runBuild(cmd *cobra.Command, args []string) error {
 
 	// Agent Mode (use -m flag)
 	if modelFlag != "" {
-		// Resolve short model name to full API name
-		modelConfig, ok := ai.GetModel(modelFlag)
-		if !ok {
-			return fmt.Errorf("unsupported model: %s (supported: %v)", modelFlag, ai.SupportedModelNames())
-		}
-		if err := os.Setenv("AI_MODEL", modelConfig.APIName); err != nil {
-			return fmt.Errorf("failed to set AI_MODEL: %w", err)
+		if err := setAgentModel(modelFlag); err != nil {
+			return err
 		}
 		return runBuildWithAgent(cfg, issueNum)
 	}
 
 	// Interactive CLI mode (default)
-	if cfg.Agent.Default == "" {
-		return fmt.Errorf("no CLI agent configured. Run 'cvx init' to configure")
+	agent, err := resolveFitCLIAgent(cfg)
+	if err != nil {
+		return err
 	}
 
-	return runBuildInteractive(cfg, issueNum)
+	return runBuildInteractive(cfg, agent, issueNum)
 }
 
 func resolveIssueNumber(args []string) (string, error) {
@@ -161,22 +132,51 @@ func resolveIssueNumber(args []string) (string, error) {
 	return issueNum, nil
 }
 
-func runBuildInteractive(cfg *config.Config, issueNum string) error {
-	agent := cfg.AgentCLI()
+// interactiveArgs starts a session, or resumes sessionID; either may be empty
+func interactiveArgs(agent, sessionID, prompt string) []string {
+	resume := "--resume"
+	if isCodex(agent) {
+		resume = "resume" // a subcommand
+	}
 
-	// Use issue number as unified session key
-	sessionID, hasSession := getSession(issueNum + "-build")
+	var args []string
+	if sessionID != "" {
+		args = append(args, resume, sessionID)
+	}
+	if prompt != "" {
+		if isAgy(agent) {
+			args = append(args, "-i") // the others take a bare prompt
+		}
+		args = append(args, prompt)
+	}
+	return args
+}
+
+// isTerminal reports whether f is a terminal; /dev/null is a character device too
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(info, null)
+}
+
+func runBuildInteractive(cfg *config.Config, agent, issueNum string) error {
+	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
+		return fmt.Errorf("interactive mode needs a terminal; use -m <model> to build through the API instead")
+	}
+
+	sessionKey := issueNum + "-build"
+	sessionID, hasSession := getSession(agent, sessionKey)
 
 	var execCmd *exec.Cmd
 
 	if hasSession {
 		fmt.Printf("%s Resuming session for issue %s\n", style.C(style.Cyan, "↻"), style.C(style.Cyan, "#"+issueNum))
-		if buildContextFlag != "" {
-			execCmd = exec.Command(agent, "--resume", sessionID, "-p", buildContextFlag)
-		} else {
-			execCmd = exec.Command(agent, "--resume", sessionID)
-		}
+		execCmd = agentCommand(agent, interactiveArgs(agent, sessionID, buildContextFlag)...)
 	} else {
+		noteOtherSession(agent, sessionKey, issueNum)
 		fmt.Printf("%s Starting build session for issue %s\n", style.C(style.Green, "▶"), style.C(style.Cyan, "#"+issueNum))
 
 		// Fetch issue body
@@ -194,12 +194,7 @@ func runBuildInteractive(cfg *config.Config, issueNum string) error {
 			prompt = fmt.Sprintf("%s\n\nAdditional context: %s", prompt, buildContextFlag)
 		}
 
-		// Use -i for gemini (prompt-interactive), -p for claude
-		if agent == "gemini" || strings.HasPrefix(agent, "gemini:") {
-			execCmd = exec.Command("gemini", "-i", prompt)
-		} else {
-			execCmd = exec.Command("claude", "-p", prompt)
-		}
+		execCmd = agentCommand(agent, interactiveArgs(agent, "", prompt)...)
 	}
 
 	execCmd.Stdin = os.Stdin
@@ -213,7 +208,7 @@ func runBuildInteractive(cfg *config.Config, issueNum string) error {
 	// Save session if new
 	if !hasSession {
 		if newSessionID := getMostRecentAgentSession(agent); newSessionID != "" {
-			_ = saveSession(issueNum+"-build", newSessionID)
+			_ = saveSession(agent, sessionKey, newSessionID)
 			fmt.Printf("%s Session saved for issue %s\n", style.C(style.Green, "✓"), style.C(style.Cyan, "#"+issueNum))
 		}
 	}
@@ -414,10 +409,22 @@ func extractAgentToCache() (string, error) {
 		return "", fmt.Errorf("agent filesystem not initialized")
 	}
 
-	// Use ~/.cache/cvx/agent as persistent cache
-	cacheDir := filepath.Join(os.ExpandEnv("$HOME"), ".cache", "cvx", "agent")
+	// One directory per agent version, so that an upgraded cvx does not run the old agent
+	hash := sha256.New()
+	err := fs.WalkDir(*agentFS, "agent", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(*agentFS, path)
+		_, _ = fmt.Fprintf(hash, "%s %d\n%s", path, len(data), data)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to read embedded agent: %w", err)
+	}
+	cacheDir := filepath.Join(os.ExpandEnv("$HOME"), ".cache", "cvx", fmt.Sprintf("agent-%x", hash.Sum(nil)[:6]))
 
-	// Check if already extracted (simple version check via stat)
+	// Check if already extracted
 	if stat, err := os.Stat(cacheDir); err == nil && stat.IsDir() {
 		// Cache exists, reuse it
 		return cacheDir, nil
@@ -429,7 +436,7 @@ func extractAgentToCache() (string, error) {
 	}
 
 	// Walk the embedded FS and extract all files
-	err := fs.WalkDir(*agentFS, "agent", func(path string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(*agentFS, "agent", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -615,13 +622,6 @@ func callAgent(jobPosting string, cv, letter map[string]any, schemaPath string) 
 	// Pass environment variables to subprocess (including API keys)
 	cmd.Env = os.Environ()
 
-	// Groq models use OpenAI-compatible API, so set OPENAI_API_KEY from GROQ_API_KEY if needed
-	if groqKey := os.Getenv("GROQ_API_KEY"); groqKey != "" {
-		if os.Getenv("OPENAI_API_KEY") == "" {
-			cmd.Env = append(cmd.Env, "OPENAI_API_KEY="+groqKey)
-		}
-	}
-
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -629,6 +629,7 @@ func callAgent(jobPosting string, cv, letter map[string]any, schemaPath string) 
 	if err := cmd.Run(); err != nil {
 		return nil, nil, fmt.Errorf("agent failed: %w\nstderr: %s", err, stderr.String())
 	}
+	printAgentNotices(stderr.String())
 
 	// Parse output JSON
 	var output struct {
@@ -681,8 +682,8 @@ func callAgentWithSpinner(modelName string, jobPosting string, cv, letter map[st
 // runBuildWithAgent executes the build command using the agent
 // This mode is triggered when -m flag is used without --call-api-directly
 func runBuildWithAgent(cfg *config.Config, issueNum string) error {
-	// Get full model name from AI_MODEL env var (already set to full API name)
-	modelFullName := os.Getenv("AI_MODEL")
+	// Get full model name from CVX_MODEL env var (already set to full API name)
+	modelFullName := os.Getenv("CVX_MODEL")
 
 	fmt.Printf("%s Building with 🤖 %s for issue %s\n",
 		style.C(style.Green, "▶"), style.C(style.Cyan, modelFullName), style.C(style.Cyan, "#"+issueNum))

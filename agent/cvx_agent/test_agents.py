@@ -1,9 +1,9 @@
 """Offline tests for the CVX agent: pydantic-ai's TestModel stands in for the real model."""
 import pytest
+from pydantic_ai.exceptions import ModelHTTPError, UserError
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.models.groq import GroqModel
-from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.test import TestModel
 
 from cvx_agent import agents
@@ -45,13 +45,15 @@ def test_build_returns_cv_and_letter(monkeypatch, sample_input, missing):
     assert result["letter"]["recipient"]["company"] == "Acme"
 
 
-def test_extract_returns_fields(offline):
+def test_extract_returns_fields(monkeypatch):
+    answer = TestModel(custom_output_text='{"title": "Engineer"}')
+    monkeypatch.setattr(agents, "get_model", lambda name: answer)
     result = agents.dispatch({"action": "extract", "job_text": "Engineer at Acme"})
-    assert isinstance(result, dict)
+    assert result == {"title": "Engineer"}
 
 
-def test_advise_returns_analysis(offline):
-    result = agents.dispatch({"action": "advise", "job_posting": "Engineer", "context": "Remote"})
+def test_fit_returns_analysis(offline):
+    result = agents.dispatch({"action": "fit", "job_posting": "Engineer", "context": "Remote"})
     assert result["analysis"]
 
 
@@ -63,25 +65,55 @@ def test_unknown_action_is_rejected():
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("gemini-2.5-flash", GoogleModel),
-        ("claude-haiku-4-5-20251001", AnthropicModel),
-        ("llama-3.3-70b-versatile", GroqModel),
-        ("gpt-4o", OpenAIChatModel),
+        ("gemini-helium", GoogleModel),
+        ("claude-haiku-5-5", AnthropicModel),
+        ("gemini-4-neon", GoogleModel),
+        ("gpt-6.2-sol", OpenAIResponsesModel),
+        ("gpt-5.5-pro", OpenAIResponsesModel),
     ],
 )
 def test_model_name_picks_provider(monkeypatch, name, expected):
-    for key in ("GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"):
+    for key in ("GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.setenv(key, "test")
     assert isinstance(agents.get_model(name), expected)
 
 
-def test_falls_back_when_primary_fails(monkeypatch):
-    monkeypatch.setattr(agents, "PRIMARY_MODEL", "primary")
-    monkeypatch.setattr(agents, "FALLBACK_MODEL", "fallback")
+@pytest.fixture
+def run(monkeypatch):
+    """Run an action whose primary model fails with `error`; return the result and the models asked."""
+    monkeypatch.setattr(agents.time, "sleep", lambda seconds: None)
 
-    def action(name):
-        if name == "primary":
-            raise RuntimeError("down")
-        return name
+    def _run(error, fallback):
+        monkeypatch.setattr(agents, "PRIMARY_MODEL", "primary")
+        monkeypatch.setattr(agents, "FALLBACK_MODEL", fallback)
+        asked = []
 
-    assert agents.run_with_fallback(action) == "fallback"
+        def action(name):
+            asked.append(name)
+            if name == "primary":
+                raise error
+            return name
+
+        try:
+            return agents.run_with_fallback(action), asked
+        except RuntimeError as e:
+            return str(e), asked
+
+    return _run
+
+
+def test_uses_the_fallback_only_when_set(run, capsys):
+    overloaded = ModelHTTPError(529, "primary")
+
+    result, asked = run(overloaded, None)
+    assert result.startswith("primary failed: ") and asked == ["primary"] * 2
+    assert "cvx: " not in capsys.readouterr().err
+
+    assert run(overloaded, "fallback") == ("fallback", ["primary", "primary", "fallback"])
+    assert "cvx: primary failed (" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("error", [ModelHTTPError(404, "primary"), ModelHTTPError(401, "primary"), UserError("no key")])
+def test_a_lasting_error_fails_at_once(run, error):
+    result, asked = run(error, "fallback")
+    assert result.startswith("primary failed: ") and asked == ["primary"]

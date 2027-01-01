@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -121,5 +122,25 @@ func TestConfigFileCreated(t *testing.T) {
 
 	if _, err := os.Stat(Path()); os.IsNotExist(err) {
 		t.Error("Config file was not created")
+	}
+}
+
+func TestGeminiAgentBecomesAgy(t *testing.T) {
+	for _, old := range []string{"gemini", "gemini:flash"} {
+		dir := t.TempDir()
+		ResetForTest(dir)
+		if err := os.WriteFile(filepath.Join(dir, "cvx.toml"), []byte("[agent]\ndefault = \""+old+"\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := v.ReadInConfig(); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("%s: %v", old, err)
+		}
+		if cfg.Agent.Default != "agy" {
+			t.Errorf("%s: got %q", old, cfg.Agent.Default)
+		}
 	}
 }

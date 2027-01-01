@@ -1,14 +1,12 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"embed"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/joho/godotenv"
 	"github.com/spf13/cobra"
@@ -16,6 +14,7 @@ import (
 	clog "github.com/xrsl/cvx/pkg/log"
 	"github.com/xrsl/cvx/pkg/signal"
 	"github.com/xrsl/cvx/pkg/style"
+	"github.com/xrsl/cvx/pkg/utils"
 )
 
 // agentFS will be set by the main package
@@ -37,7 +36,8 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "cvx",
 	Short: "A CLI for CV workflows powered by AI",
-	Long: `cvx automates CV-related workflows using AI agents like Claude and Gemini.
+	Long: `cvx automates CV-related workflows with Claude, Gemini or OpenAI models,
+through a CLI agent (claude, agy, codex) or an API key.
 
 Manage job applications from the command line - add postings, analyze matches,
 tailor your CV and cover letters, and track everything in GitHub Issues.`,
@@ -127,50 +127,13 @@ func findEnvInAncestors() string {
 	return ""
 }
 
-// findEnvFromGitWorktree detects if we're in a git worktree and returns
-// the path to .env in the main repository. Git worktrees have a .git file
-// (not directory) that points to the main repo's .git/worktrees/<name>.
+// findEnvFromGitWorktree returns the main checkout's .env when run in a linked git worktree
 func findEnvFromGitWorktree() string {
-	gitPath := ".git"
-	info, err := os.Stat(gitPath)
-	if err != nil {
-		return ""
+	if root := utils.MainCheckout(); root != "" {
+		if envPath := filepath.Join(root, ".env"); utils.FileExists(envPath) {
+			return envPath
+		}
 	}
-
-	// Regular repos have .git as a directory; worktrees have it as a file
-	if info.IsDir() {
-		return ""
-	}
-
-	// Read the .git file to find the main repo
-	file, err := os.Open(gitPath)
-	if err != nil {
-		return ""
-	}
-	defer func() { _ = file.Close() }()
-
-	scanner := bufio.NewScanner(file)
-	if !scanner.Scan() {
-		return ""
-	}
-
-	line := scanner.Text()
-	// Format: "gitdir: /path/to/main-repo/.git/worktrees/<worktree-name>"
-	if !strings.HasPrefix(line, "gitdir:") {
-		return ""
-	}
-
-	gitDir := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
-
-	// Navigate from .git/worktrees/<name> to the main repo root
-	// Go up 3 levels: worktree-name -> worktrees -> .git -> repo-root
-	mainRepoDir := filepath.Dir(filepath.Dir(filepath.Dir(gitDir)))
-
-	envPath := filepath.Join(mainRepoDir, ".env")
-	if _, err := os.Stat(envPath); err == nil {
-		return envPath
-	}
-
 	return ""
 }
 
@@ -197,6 +160,6 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&quiet, "quiet", "q", false, "Suppress non-essential output")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable debug logging")
 	rootCmd.PersistentFlags().StringVarP(&envFile, "env-file", "e", "", "Path to .env file (overrides default locations)")
-	rootCmd.PersistentFlags().StringVarP(&modelFlag, "model", "m", "", "Use API with specified model (sonnet-4, flash-2-5, etc.)")
-	rootCmd.PersistentFlags().StringVarP(&agentFlag, "agent", "a", "", "Use CLI agent (claude, gemini)")
+	rootCmd.PersistentFlags().StringVarP(&modelFlag, "model", "m", "", "Use API with specified model (sonnet, helium, etc.)")
+	rootCmd.PersistentFlags().StringVarP(&agentFlag, "agent", "a", "", "Use CLI agent (claude, agy, codex), optionally with a model (claude:opus)")
 }

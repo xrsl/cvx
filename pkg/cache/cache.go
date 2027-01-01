@@ -24,16 +24,13 @@ func CacheKey(issueNumber int, jobPosting, cv, letter, schema, model string) str
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// CachePath returns the path to the cache file for a given key
-// Cache is stored in .cvx/cache/agent/ relative to current working directory
+// CachePath returns the absolute path to the cache file for a given key, in .cvx/cache/agent/
 func CachePath(key string) string {
-	cwd, err := os.Getwd()
-	if err != nil {
-		// Fallback to current directory if we can't get cwd
-		cwd = "."
+	path := filepath.Join(utils.CvxDir(), "cache", "agent", key+".json")
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
 	}
-	cacheDir := filepath.Join(cwd, ".cvx", "cache", "agent")
-	return filepath.Join(cacheDir, key+".json")
+	return path
 }
 
 // Read reads cached output for a given key

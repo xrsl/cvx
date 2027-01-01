@@ -1,27 +1,28 @@
 """
 Unified AI agent for cvx operations.
-Supports build, extract, and advise actions using pydantic-ai.
+Supports build, extract, and fit actions using pydantic-ai.
 """
 import os
 import sys
 import json
+import time
 from typing import Any
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, PromptedOutput, StructuredDict
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UserError
 from pydantic_ai.models.google import GoogleModel
-from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.openai import OpenAIResponsesModel
 from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.models.groq import GroqModel
 
 load_dotenv()
 
 # ------------------------
 # Configuration
 # ------------------------
-PRIMARY_MODEL = os.getenv("AI_MODEL", "gemini-2.5-flash")
-FALLBACK_MODEL = os.getenv("AI_FALLBACK_MODEL", "gemini-2.5-flash")
+PRIMARY_MODEL = os.getenv("CVX_MODEL", "gemini-helium")
+FALLBACK_MODEL = os.getenv("CVX_FALLBACK_MODEL")  # unset: no other provider gets the CV
 
 
 # ------------------------
@@ -32,7 +33,7 @@ class ExtractedJob(BaseModel):
     model_config = {"extra": "allow"}
 
 
-class AdviseOutput(BaseModel):
+class FitOutput(BaseModel):
     """Career advice output."""
     analysis: str
 
@@ -43,13 +44,14 @@ class AdviseOutput(BaseModel):
 def get_model(model_name: str):
     """
     Return a pydantic-ai model for a given model name.
-    Supports Google, OpenAI, Anthropic, Groq, and any OpenAI-compatible API.
+    Supports Google, Anthropic and OpenAI.
     """
     model_name_lower = model_name.lower()
 
-    # Check for Groq models (openai/, qwen/, llama, etc.)
-    if any(x in model_name_lower for x in ["openai/", "qwen/", "llama", "mixtral", "groq"]):
-        return GroqModel(model_name)
+    # Check for OpenAI models first: "gpt-5.5-pro" would match Gemini's "pro"
+    # Responses API: the newer GPT models need it for tool calls (structured output)
+    if model_name_lower.startswith("gpt-"):
+        return OpenAIResponsesModel(model_name)
 
     # Check for Gemini models
     if any(x in model_name_lower for x in ["gemini", "flash", "pro"]):
@@ -59,20 +61,40 @@ def get_model(model_name: str):
     if any(x in model_name_lower for x in ["claude", "sonnet", "opus", "haiku"]):
         return AnthropicModel(model_name)
 
-    # Default to OpenAI (works with any OpenAI-compatible API)
-    return OpenAIChatModel(model_name)
+    # Default to OpenAI
+    return OpenAIResponsesModel(model_name)
+
+
+def is_temporary(error: Exception) -> bool:
+    """Whether asking again may help; a wrong model name or a missing or refused key stays wrong."""
+    if isinstance(error, ModelHTTPError):
+        return error.status_code in (408, 409, 429) or error.status_code >= 500
+    return not isinstance(error, UserError)
 
 
 def run_with_fallback(action_fn, max_retries: int = 2) -> Any:
-    """Run an action with primary and fallback models."""
-    for model_name in [PRIMARY_MODEL, FALLBACK_MODEL]:
+    """Run an action with the chosen model, and with CVX_FALLBACK_MODEL only if that is set."""
+    models = [PRIMARY_MODEL]
+    if FALLBACK_MODEL and FALLBACK_MODEL != PRIMARY_MODEL:
+        models.append(FALLBACK_MODEL)
+
+    for i, model_name in enumerate(models):
+        if i > 0:
+            # cvx shows the lines that start with "cvx: "
+            reason = " ".join(str(error).split())[:200]
+            print(f"cvx: {models[0]} failed ({reason}), using {model_name}", file=sys.stderr)
         for attempt in range(max_retries):
+            if attempt > 0 and isinstance(error, ModelAPIError):
+                time.sleep(2)
             try:
                 return action_fn(model_name)
             except Exception as e:
+                error = e
                 print(f"Attempt {attempt+1} failed with {model_name}: {e}", file=sys.stderr)
+                if not is_temporary(e):
+                    raise RuntimeError(f"{model_name} failed: {e}") from e
 
-    raise RuntimeError("All AI attempts failed")
+    raise RuntimeError(f"{model_name} failed: {error}") from error
 
 
 # ------------------------
@@ -140,28 +162,29 @@ def extract_job(input_data: dict) -> dict:
 
         user_prompt = f"Job URL: {input_data.get('url', 'N/A')}\n\nJob posting:\n{input_data.get('job_text', '')}"
 
-        result = agent.run_sync(user_prompt=user_prompt, output_type=dict)
+        # Prompted: as a tool or native schema, an open dict makes Claude return {}
+        result = agent.run_sync(user_prompt=user_prompt, output_type=PromptedOutput(StructuredDict({"type": "object"})))
         return result.output
 
     return run_with_fallback(do_extract)
 
 
 # ------------------------
-# Advise action
+# Fit action
 # ------------------------
-def advise_job_match(input_data: dict) -> dict:
+def fit_job_match(input_data: dict) -> dict:
     """
     Analyze job-CV match and provide advice.
 
     input_data: dict with keys:
       - job_posting: the job posting content
       - cv_content: the current CV content
-      - workflow_prompt: the advise workflow prompt
+      - workflow_prompt: the fit workflow prompt
       - context: optional additional context
 
     returns: dict with analysis
     """
-    def do_advise(model_name: str) -> dict:
+    def do_fit(model_name: str) -> dict:
         model = get_model(model_name)
         agent = Agent(
             model=model,
@@ -179,7 +202,7 @@ def advise_job_match(input_data: dict) -> dict:
         result = agent.run_sync(user_prompt=user_prompt, output_type=str)
         return {"analysis": result.output}
 
-    return run_with_fallback(do_advise)
+    return run_with_fallback(do_fit)
 
 
 # ------------------------
@@ -192,7 +215,7 @@ def dispatch(input_data: dict) -> dict:
     input_data must contain an "action" field:
       - "build": build CV and letter
       - "extract": extract job posting fields
-      - "advise": analyze job match
+      - "fit": analyze job match
     """
     action = input_data.get("action", "build")
 
@@ -200,7 +223,7 @@ def dispatch(input_data: dict) -> dict:
         return build_cv_and_letter(input_data)
     elif action == "extract":
         return extract_job(input_data)
-    elif action == "advise":
-        return advise_job_match(input_data)
+    elif action == "fit":
+        return fit_job_match(input_data)
     else:
         raise ValueError(f"Unknown action: {action}")

@@ -6,7 +6,7 @@ import (
 )
 
 func TestIsAgentSupported(t *testing.T) {
-	// IsAgentSupported only checks CLI agents (claude, gemini) based on CLI availability
+	// IsAgentSupported only checks CLI agents (claude, agy, codex) based on CLI availability
 	// API model names are handled by the agent, not IsAgentSupported
 
 	// These should always return false (not CLI agent format)
@@ -26,9 +26,9 @@ func TestIsAgentSupported(t *testing.T) {
 			t.Error("IsAgentSupported(claude:opus-4.5) = false, want true (CLI available)")
 		}
 	}
-	if IsGeminiCLIAvailable() {
-		if !IsAgentSupported("gemini") {
-			t.Error("IsAgentSupported(gemini) = false, want true (CLI available)")
+	if IsAgyCLIAvailable() {
+		if !IsAgentSupported("agy") {
+			t.Error("IsAgentSupported(agy) = false, want true (CLI available)")
 		}
 	}
 }
@@ -38,7 +38,7 @@ func TestSupportedAgents(t *testing.T) {
 
 	// SupportedAgents returns CLI agents that are available
 	// In CI, no CLI tools are installed so this may be empty
-	if !IsClaudeCLIAvailable() && !IsGeminiCLIAvailable() {
+	if !IsClaudeCLIAvailable() && !IsAgyCLIAvailable() && !IsCodexCLIAvailable() {
 		if len(agents) != 0 {
 			t.Errorf("SupportedAgents() = %v, want empty (no CLI available)", agents)
 		}
@@ -53,24 +53,24 @@ func TestSupportedAgents(t *testing.T) {
 		}
 	}
 
-	if IsGeminiCLIAvailable() {
-		found := slices.Contains(agents, "gemini")
+	if IsAgyCLIAvailable() {
+		found := slices.Contains(agents, "agy")
 		if !found {
-			t.Error("SupportedAgents() should include 'gemini' when CLI is available")
+			t.Error("SupportedAgents() should include 'agy' when CLI is available")
 		}
 	}
 }
 
-func TestNewClientGemini(t *testing.T) {
-	// NewClient only supports CLI agents (gemini, claude)
+func TestNewClientAgy(t *testing.T) {
+	// NewClient only supports CLI agents (agy, claude)
 	// API model names like gemini-2.5-flash go through the agent subprocess
-	if !IsGeminiCLIAvailable() {
-		t.Skip("Gemini CLI not available")
+	if !IsAgyCLIAvailable() {
+		t.Skip("agy CLI not available")
 	}
 
-	client, err := NewClient("gemini")
+	client, err := NewClient("agy")
 	if err != nil {
-		t.Errorf("NewClient(gemini) error: %v", err)
+		t.Errorf("NewClient(agy) error: %v", err)
 		return
 	}
 	defer client.Close()
@@ -120,9 +120,9 @@ func TestIsAgentSupportedCLI(t *testing.T) {
 		}
 	}
 
-	if IsGeminiCLIAvailable() {
-		if !IsAgentSupported("gemini") {
-			t.Error("gemini should be supported when CLI is available")
+	if IsAgyCLIAvailable() {
+		if !IsAgentSupported("agy") {
+			t.Error("agy should be supported when CLI is available")
 		}
 	}
 }

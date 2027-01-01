@@ -15,10 +15,11 @@ import (
 	"github.com/xrsl/cvx/pkg/style"
 )
 
-var approveCmd = &cobra.Command{
-	Use:   "approve [issue-number]",
-	Short: "Approve and finalize tailored application",
-	Long: `Approve the tailored application and finalize it.
+var applyCmd = &cobra.Command{
+	Use:   "apply [issue-number]",
+	Short: "Record an application as submitted: commit, tag, mark Applied",
+	Long: `Record a tailored application as submitted. It does not send anything
+to the company; do that yourself.
 
 This command:
 1. Commits changes with message "Tailored application for [Company] [Role]"
@@ -26,20 +27,21 @@ This command:
 3. Pushes the tag to origin
 4. Updates GitHub project status to "Applied"
 
-If issue-number is not provided, it will be inferred from the current branch name.
+Run it on the issue's branch: every uncommitted change is committed.
+Without an issue number, it is inferred from the branch name.
 
 Examples:
-  cvx approve            # Infer issue from branch (e.g., 42-acme-corp-...)
-  cvx approve 42         # Explicit issue number`,
+  cvx apply            # Infer issue from branch (e.g., 42-acme-corp-...)
+  cvx apply 42         # Explicit issue number`,
 	Args: cobra.MaximumNArgs(1),
-	RunE: runApprove,
+	RunE: runApply,
 }
 
 func init() {
-	rootCmd.AddCommand(approveCmd)
+	rootCmd.AddCommand(applyCmd)
 }
 
-func runApprove(cmd *cobra.Command, args []string) error {
+func runApply(cmd *cobra.Command, args []string) error {
 	cfg, cache, err := config.LoadWithCache()
 	if err != nil {
 		return fmt.Errorf("config error: %w", err)
@@ -59,9 +61,14 @@ func runApprove(cmd *cobra.Command, args []string) error {
 		// Infer from branch name (format: <issue>-<company>-<role>)
 		issueNum = extractIssueFromBranch(currentBranch)
 		if issueNum == "" {
-			return fmt.Errorf("could not infer issue number from branch '%s'. Provide it explicitly: cvx approve <issue-number>", currentBranch)
+			return fmt.Errorf("could not infer issue number from branch '%s'. Provide it explicitly: cvx apply <issue-number>", currentBranch)
 		}
 		fmt.Printf("Using issue #%s (from branch %s)\n", issueNum, currentBranch)
+	}
+
+	// Everything in the working tree gets committed, so it must be this issue's
+	if extractIssueFromBranch(currentBranch) != issueNum {
+		return fmt.Errorf("branch '%s' is not for issue #%s; switch to its branch first (cvx build %s -b creates it)", currentBranch, issueNum, issueNum)
 	}
 
 	// Check for uncommitted changes
@@ -70,18 +77,13 @@ func runApprove(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if !hasChanges {
-		return fmt.Errorf("no uncommitted changes to approve")
+		return fmt.Errorf("no uncommitted changes to commit")
 	}
 
 	// Get issue details for commit message and tag
-	branchName, company, title, err := getIssueBranchName(cfg.GitHub.Repo, issueNum)
+	_, company, title, err := getIssueBranchName(cfg.GitHub.Repo, issueNum)
 	if err != nil {
 		return err
-	}
-
-	// Warn if branch doesn't match expected
-	if currentBranch != branchName {
-		fmt.Printf("Warning: Current branch '%s' doesn't match expected '%s'\n", currentBranch, branchName)
 	}
 
 	// Build commit message and tag
@@ -89,7 +91,7 @@ func runApprove(cmd *cobra.Command, args []string) error {
 	today := time.Now().Format("2006-01-02")
 	tagName := fmt.Sprintf("%s-%s-%s-%s", issueNum, sanitizeBranchName(company), sanitizeBranchName(title), today)
 
-	fmt.Printf("Approving: %s\n", commitMsg)
+	fmt.Printf("Recording: %s\n", commitMsg)
 	fmt.Printf("Tag: %s\n", tagName)
 
 	// Stage all changes
@@ -101,27 +103,29 @@ func runApprove(cmd *cobra.Command, args []string) error {
 	if err := gitCommit(commitMsg); err != nil {
 		return err
 	}
-	fmt.Printf("%s%s\n", style.Success("Committed: "), commitMsg)
+	fmt.Printf("%s%s\n", style.Success("Committed"), commitMsg)
 
 	// Create tag
 	if err := gitTag(tagName); err != nil {
 		return err
 	}
-	fmt.Printf("%s%s\n", style.Success("Created tag: "), tagName)
+	fmt.Printf("%s%s\n", style.Success("Created tag"), tagName)
 
 	// Push tag
 	if err := gitPushTag(tagName); err != nil {
 		return err
 	}
-	fmt.Printf("%s%s\n", style.Success("Pushed tag: "), tagName)
+	fmt.Printf("%s%s\n", style.Success("Pushed tag"), tagName)
 
 	// Update GitHub project status
 	if cache != nil && cache.ID != "" {
 		if err := updateProjectStatus(cfg, cache, issueNum); err != nil {
 			fmt.Printf("Warning: Could not update project status: %v\n", err)
 		} else {
-			fmt.Printf("%s\n", style.Success("Updated project status to 'Applied'"))
+			fmt.Printf("%sApplied\n", style.Success("Updated project status to"))
 		}
+	} else {
+		fmt.Println("Warning: Project status not updated: no linked GitHub project found. Set it to Applied on GitHub")
 	}
 
 	return nil
@@ -220,7 +224,7 @@ func updateProjectStatus(cfg *config.Config, cache *config.ProjectCache, issueNu
 	itemID := result.Data.Repository.Issue.ProjectItems.Nodes[0].ID
 
 	// Get "Applied" status option ID
-	appliedStatusID, ok := cache.Statuses["Applied"]
+	appliedStatusID, ok := cache.Statuses["applied"] // keys as saveProjectConfig writes them
 	if !ok {
 		return fmt.Errorf("'Applied' status not found in cache")
 	}

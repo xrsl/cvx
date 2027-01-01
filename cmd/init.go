@@ -96,47 +96,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	cfg.GitHub.Repo = repo
 
 	// Step 2: CLI Agent
-	agents := buildAgentList()
-	defaultAgent := agents[0].name
-	currentAgent := cfg.Agent.Default
-	if currentAgent == "" {
-		currentAgent = defaultAgent
-	}
-
-	currentIdx := 0
-	for i, a := range agents {
-		if a.name == currentAgent {
-			currentIdx = i
-			break
-		}
-	}
-
-	fmt.Printf("%s CLI Agent\n", style.C(style.Green, "?"))
-	for i, a := range agents {
-		marker := "   "
-		if i == currentIdx {
-			marker = "  " + style.C(style.Green, "→")
-		}
-		fmt.Printf("%s%s %s", marker, style.C(style.Cyan, fmt.Sprintf("%d)", i+1)), a.name)
-		if a.note != "" {
-			fmt.Printf(" %s", style.C(style.Gray, "("+a.note+")"))
-		}
-		fmt.Println()
-	}
-	fmt.Printf("\n  Choice %s: ", style.C(style.Cyan, fmt.Sprintf("[%d]", currentIdx+1)))
-
-	input, _ := reader.ReadString('\n')
-	input = strings.TrimSpace(input)
-
-	selectedAgent := currentAgent
-	if input != "" {
-		if idx, err := strconv.Atoi(input); err == nil && idx >= 1 && idx <= len(agents) {
-			selectedAgent = agents[idx-1].name
-		}
-	}
-
-	cfg.Agent.Default = selectedAgent
-	fmt.Printf("  Using %s\n\n", style.C(style.Cyan, selectedAgent))
+	cfg.Agent.Default = chooseAgent(reader, buildAgentList(), cfg.Agent.Default)
 
 	// Step 3: CV source path
 	cvSource := cfg.CV.Source
@@ -144,7 +104,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 		cvSource = "src/cv.yaml"
 	}
 	fmt.Printf("%s CV source %s: ", style.C(style.Green, "?"), style.C(style.Cyan, "["+cvSource+"]"))
-	input, _ = reader.ReadString('\n')
+	input, _ := reader.ReadString('\n')
 	input = strings.TrimSpace(input)
 	if input != "" {
 		cvSource = input
@@ -307,8 +267,11 @@ func saveProjectConfig(proj *project.ProjectInfo, fields map[string]project.Fiel
 	if f, ok := fields["deadline"]; ok {
 		cache.Fields.Deadline = f.ID
 	}
-	if f, ok := fields["applied_date"]; ok {
-		cache.Fields.AppliedDate = f.ID
+	// Create returns "applied_date"; a linked project's "AppliedDate" field is found as "applieddate"
+	for _, key := range []string{"applied_date", "applieddate"} {
+		if f, ok := fields[key]; ok {
+			cache.Fields.AppliedDate = f.ID
+		}
 	}
 
 	_ = config.SaveProject(owner, proj.Number, cache)
@@ -354,15 +317,60 @@ func inferRepo() string {
 	return username + "/" + dirname
 }
 
+// chooseAgent asks which CLI agent to use; "" if none is installed
+func chooseAgent(reader *bufio.Reader, agents []agentOption, currentAgent string) string {
+	if len(agents) == 0 {
+		fmt.Printf("%s No agent CLI found (claude, agy or codex)\n", style.C(style.Yellow, "⚠"))
+		fmt.Printf("  Install one and run cvx init again, or use -m <model> with an API key\n\n")
+		return ""
+	}
+
+	defaultAgent := agents[0].name
+	if currentAgent == "" {
+		currentAgent = defaultAgent
+	}
+
+	currentIdx := 0
+	for i, a := range agents {
+		if a.name == currentAgent {
+			currentIdx = i
+			break
+		}
+	}
+
+	fmt.Printf("%s CLI Agent\n", style.C(style.Green, "?"))
+	for i, a := range agents {
+		marker := "   "
+		if i == currentIdx {
+			marker = "  " + style.C(style.Green, "→")
+		}
+		fmt.Printf("%s%s %s", marker, style.C(style.Cyan, fmt.Sprintf("%d)", i+1)), a.name)
+		if a.note != "" {
+			fmt.Printf(" %s", style.C(style.Gray, "("+a.note+")"))
+		}
+		fmt.Println()
+	}
+	fmt.Printf("\n  Choice %s: ", style.C(style.Cyan, fmt.Sprintf("[%d]", currentIdx+1)))
+
+	input, _ := reader.ReadString('\n')
+	input = strings.TrimSpace(input)
+
+	selectedAgent := currentAgent
+	if input != "" {
+		if idx, err := strconv.Atoi(input); err == nil && idx >= 1 && idx <= len(agents) {
+			selectedAgent = agents[idx-1].name
+		}
+	}
+
+	fmt.Printf("  Using %s\n\n", style.C(style.Cyan, selectedAgent))
+	return selectedAgent
+}
+
 func buildAgentList() []agentOption {
 	var agents []agentOption
 
-	if ai.IsClaudeCLIAvailable() {
-		agents = append(agents, agentOption{"claude", ""})
-	}
-
-	if ai.IsGeminiCLIAvailable() {
-		agents = append(agents, agentOption{"gemini", ""})
+	for _, name := range ai.SupportedAgents() {
+		agents = append(agents, agentOption{name, ""})
 	}
 
 	return agents
