@@ -44,4 +44,4 @@ ls -t ~/.claude/projects/**/*.jsonl | head -n 5 | xargs -n 1 basename -s .jsonl
 just ci::gh
 ```
 
-It is `just ci` plus the race detector, coverage and the docs build.
+It is `just ci` plus the docs build. Both fail if Go coverage drops below the minimum in `.just/ci.just`, and update the `coverage.svg` badge.

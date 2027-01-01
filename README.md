@@ -1,6 +1,6 @@
 [![CI](https://github.com/xrsl/cvx/actions/workflows/ci.yml/badge.svg)](https://github.com/xrsl/cvx/actions/workflows/ci.yml)
 [![Docs](https://github.com/xrsl/cvx/actions/workflows/docs.yml/badge.svg)](https://xrsl.github.io/cvx)
-[![codecov](https://codecov.io/gh/xrsl/cvx/graph/badge.svg)](https://codecov.io/gh/xrsl/cvx)
+[![Coverage](coverage.svg)](coverage.svg)
 [![GitHub release](https://img.shields.io/github/v/release/xrsl/cvx?style=flat&color=blue)](https://github.com/xrsl/cvx/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
