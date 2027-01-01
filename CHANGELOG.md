@@ -11,6 +11,8 @@ Releases up to v0.5.0 are described on the [releases page](https://github.com/xr
 - **`cvx apply`** records an application as submitted: it commits, pushes a tag and marks it "Applied"; **`cvx doctor`** checks the setup.
 - **OpenAI models**: `-m astra`, `sol` or `luna`, with `OPENAI_API_KEY`.
 - **Codex CLI** as an agent: `-a codex`, or `default = "codex"` in `cvx.toml`.
+- `-m` also takes `provider:model` names, such as `anthropic:claude-sonnet-5-6`.
+- `CVX_MAX_RETRIES` (default 2 attempts per model) and `CVX_REQUEST_TIMEOUT` (default 120 seconds) for `-m` calls.
 
 ### Changed
 
@@ -23,6 +25,7 @@ Releases up to v0.5.0 are described on the [releases page](https://github.com/xr
 - Sessions are kept per agent, so switching agents starts a new one and switching back resumes the old.
 - In a linked `git worktree`, `cvx` uses the main checkout's `.cvx/`, so project status, sessions, reports and custom prompts work there.
 - API mode needs Python 3.15.3 or newer, which `uv` fetches if missing; building needs Go 1.27.5.
+- `cvx build -m` checks the result directly against your `schema/schema.json`, and warns when it cannot use that schema and falls back to the built-in one.
 
 ### Removed
 

@@ -84,6 +84,8 @@ When you pass `-m <model>`, `cvx` resolves short family aliases to the latest AP
 | `GEMINI_API_KEY`           | Google API key for BYOK Gemini models                                                               |
 | `OPENAI_API_KEY`           | OpenAI API key for BYOK GPT models                                                                  |
 | `CVX_FALLBACK_MODEL`       | BYOK model to switch to, with a notice, when the chosen one is down or rate-limited (default: none) |
+| `CVX_MAX_RETRIES`          | Attempts per BYOK model (default: 2)                                                                |
+| `CVX_REQUEST_TIMEOUT`      | Seconds before a BYOK request times out (default: 120)                                              |
 | `CVX_NO_COLOR`, `NO_COLOR` | Disable ANSI colors when non-empty                                                                  |
 | `CVX_DEBUG`                | Print the raw agent output in `cvx fit` when non-empty                                              |
 
